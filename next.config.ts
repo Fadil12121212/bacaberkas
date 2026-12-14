@@ -25,10 +25,7 @@ const nextConfig: NextConfig = {
           unoptimized: true,
         },
       }
-    : {
-        cacheComponents: true,
-        partialPrefetching: true,
-      }),
+    : {}),
   productionBrowserSourceMaps: false,
   experimental: {
     turbopackPluginRuntimeStrategy: "forceWorkerThreads",

@@ -1,4 +1,4 @@
-const CACHE_NAME = "bacaberkas-v5";
+const CACHE_NAME = "bacaberkas-v6";
 
 const STATIC_ASSETS = [
   "/",
@@ -68,6 +68,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith(".apk")) return;
 
   if (isCacheFirstAsset(url.pathname)) {
     // Cache-First for OCR, PDF workers, and immutable static chunks

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "id.mrfdl.bacaberkas",
+      "sha256_cert_fingerprints": [
+        "2A:72:8A:28:AE:DA:E5:30:3A:11:E3:05:44:9B:FA:9C:04:8F:29:4F:7D:A0:9C:87:B4:F5:2F:A7:C6:80:CB:6B"
+      ]
+    }
+  }
+]

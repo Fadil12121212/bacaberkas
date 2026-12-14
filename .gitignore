@@ -44,4 +44,8 @@ next-env.d.ts
 /android/.gradle
 /android/app/build
 android/local.properties
-*.apk
+android/app/*.jks
+android/app/*.keystore
+android/keystore.properties
+/*.apk
+!public/BacaBerkas.apk

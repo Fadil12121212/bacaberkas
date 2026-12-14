@@ -2,12 +2,15 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
+  Copy,
   Download,
   FileText,
   Info,
   LayoutGrid,
   Moon,
+  ShieldCheck,
   Sun,
   X,
 } from "lucide-react";
@@ -41,6 +44,9 @@ function base64ToFile(detail: IncomingFileDetail): File {
   });
 }
 
+const RELEASE_SHA256 =
+  "2A:72:8A:28:AE:DA:E5:30:3A:11:E3:05:44:9B:FA:9C:04:8F:29:4F:7D:A0:9C:87:B4:F5:2F:A7:C6:80:CB:6B";
+
 export function BacaBerkasApp() {
   const [activeView, setActiveView] = useState<HeaderView>("all-tools");
   const [selectedToolId, setSelectedToolId] = useState<ToolId | null>(null);
@@ -50,15 +56,25 @@ export function BacaBerkasApp() {
   const [isDark, setIsDark] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [apkToastVisible, setApkToastVisible] = useState(false);
+  const [copiedSha, setCopiedSha] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [isNativeApp, setIsNativeApp] = useState(false);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
 
   const megaContainerRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setIsDark(document.documentElement.classList.contains("dark"));
+
+    const winWithCap = window as Window & {
+      Capacitor?: { isNativePlatform?: () => boolean };
+    };
+    const native = Boolean(winWithCap.Capacitor?.isNativePlatform?.());
+    setIsNativeApp(native);
 
     const checkStandalone = () => {
       const standalone =
@@ -164,17 +180,38 @@ export function BacaBerkasApp() {
     }
   };
 
+  const triggerApkDownload = () => {
+    const link = document.createElement("a");
+    link.href = "/BacaBerkas.apk";
+    link.download = "BacaBerkas.apk";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setApkToastVisible(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setApkToastVisible(false);
+    }, 8000);
+  };
+
   const handleInstallPwa = async () => {
-    if (!installPrompt) {
-      setInstallGuideOpen(true);
+    if (/Android/i.test(navigator.userAgent)) {
+      triggerApkDownload();
       return;
     }
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === "accepted") {
-      setIsStandalone(true);
+    setInstallGuideOpen(true);
+  };
+
+  const handleCopySha256 = async () => {
+    try {
+      await navigator.clipboard.writeText(RELEASE_SHA256);
+      setCopiedSha(true);
+      setTimeout(() => setCopiedSha(false), 2000);
+    } catch {
+      // ignore clipboard error
     }
-    setInstallPrompt(null);
   };
 
   const openToolFromNav = (toolId: ToolId) => {
@@ -365,7 +402,7 @@ export function BacaBerkasApp() {
                 <span>Jelajahi Alat</span>
               </button>
 
-              {!isStandalone && (
+              {!isNativeApp && !isStandalone && (
                 <button
                   type="button"
                   onClick={handleInstallPwa}
@@ -458,35 +495,64 @@ export function BacaBerkasApp() {
         {activeView === "image-to-pdf" && <ImageToPdf />}
       </main>
 
-      {/* Install Guide Modal (Fallback when beforeinstallprompt is unavailable) */}
+      {/* Android APK Download Toast (8 seconds) */}
+      {apkToastVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-lg border border-zinc-800 bg-[#09090B] text-zinc-100 px-4 py-3 flex items-start gap-3"
+        >
+          <ShieldCheck className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+          <p className="text-xs leading-relaxed text-zinc-200 flex-1">
+            Mengunduh BacaBerkas.apk (Rilis Terverifikasi)... Setelah selesai,
+            buka notifikasi unduhan lalu ketuk Pasang (aktifkan Izinkan dari
+            sumber ini jika diminta sistem).
+          </p>
+          <button
+            type="button"
+            onClick={() => setApkToastVisible(false)}
+            className="text-zinc-400 hover:text-white cursor-pointer"
+            aria-label="Tutup notifikasi"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Download & APK Verification Modal (Desktop / Non-Android) */}
       {installGuideOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="install-guide-title"
           onClick={() => setInstallGuideOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 dark:bg-black/60 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-5 space-y-4"
+            className="w-full max-w-md rounded-lg border border-zinc-800 bg-[#09090B] text-zinc-100 p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#E11D48] text-white">
-                  <Download className="h-3.5 w-3.5" />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#E11D48] text-white">
+                  <Download className="h-4 w-4" />
                 </div>
-                <h2
-                  id="install-guide-title"
-                  className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
-                >
-                  Pasang BacaBerkas di Perangkat
-                </h2>
+                <div>
+                  <h2
+                    id="install-guide-title"
+                    className="text-sm font-semibold text-zinc-100"
+                  >
+                    Unduh Aplikasi Android BacaBerkas
+                  </h2>
+                  <p className="text-[11px] text-zinc-400">
+                    Rilis Resmi Ditandatangani (Signed Release APK)
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setInstallGuideOpen(false)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
                 aria-label="Tutup"
                 title="Tutup (Esc)"
               >
@@ -494,38 +560,114 @@ export function BacaBerkasApp() {
               </button>
             </div>
 
-            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Browser Anda tidak memunculkan pop-up instalasi otomatis. Ikuti langkah singkat berikut agar BacaBerkas dapat dibuka langsung dari layar utama dan bekerja offline:
-            </p>
+            <a
+              href="/BacaBerkas.apk"
+              download="BacaBerkas.apk"
+              rel="noopener noreferrer"
+              onClick={() => {
+                setApkToastVisible(true);
+                if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+                toastTimerRef.current = setTimeout(() => {
+                  setApkToastVisible(false);
+                }, 8000);
+              }}
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-md bg-[#E11D48] hover:bg-rose-700 text-white text-xs font-semibold transition-colors duration-150"
+            >
+              <Download className="h-4 w-4" />
+              <span>Unduh BacaBerkas.apk (~29 MB)</span>
+            </a>
 
-            <div className="space-y-2.5 text-xs">
-              <div className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-1">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  Android (Chrome)
-                </p>
-                <p className="leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Buka tautan ini di browser Chrome, lalu ketuk ikon titik tiga (<span className="font-semibold text-zinc-900 dark:text-zinc-100">⋮</span>) di pojok kanan atas → pilih <span className="font-semibold text-zinc-900 dark:text-zinc-100">&ldquo;Instal aplikasi&rdquo;</span>.
-                </p>
+            {/* Release Authenticity Card */}
+            <div className="rounded-md border border-zinc-800 bg-[#111113] p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
+                <ShieldCheck className="h-4 w-4 text-rose-500" />
+                <span>Informasi Keaslian Rilis</span>
               </div>
-
-              <div className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-1">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  iPhone / iPad (Safari)
-                </p>
-                <p className="leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Ketuk ikon <span className="font-semibold text-zinc-900 dark:text-zinc-100">Bagikan</span> (kotak dengan panah ke atas) di bilah bawah → pilih <span className="font-semibold text-zinc-900 dark:text-zinc-100">&ldquo;Tambahkan ke Layar Utama&rdquo;</span>.
+              <div className="grid grid-cols-3 gap-y-1.5 text-[11px]">
+                <span className="text-zinc-400">Penerbit</span>
+                <span className="col-span-2 text-zinc-200 font-medium">
+                  mrfdl
+                </span>
+                <span className="text-zinc-400">ID Paket</span>
+                <span className="col-span-2 font-mono text-zinc-200">
+                  id.mrfdl.bacaberkas
+                </span>
+                <span className="text-zinc-400">Domain</span>
+                <span className="col-span-2 text-zinc-200">
+                  https://bacaberkas.vercel.app
+                </span>
+              </div>
+              <div className="pt-1.5 border-t border-zinc-800 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-zinc-400">
+                    Sidik Jari SHA-256
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopySha256}
+                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors duration-150 cursor-pointer"
+                  >
+                    {copiedSha ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        <span>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Salin SHA-256</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="font-mono text-[10px] leading-relaxed break-all text-zinc-300 bg-zinc-950 border border-zinc-800 rounded p-2 select-all">
+                  {RELEASE_SHA256}
                 </p>
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setInstallGuideOpen(false)}
-                className="h-8 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
-              >
-                Mengerti
-              </button>
+            {/* 3-Step Install Guide */}
+            <div className="rounded-md border border-zinc-800 bg-[#111113] p-3.5 space-y-2 text-[11px]">
+              <p className="font-semibold text-zinc-100">
+                Panduan 3 Langkah Pemasangan di HP Android:
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-zinc-400 leading-relaxed">
+                <li>
+                  Pindahkan atau unduh berkas{" "}
+                  <span className="text-zinc-200 font-medium">
+                    BacaBerkas.apk
+                  </span>{" "}
+                  ke ponsel Android Anda.
+                </li>
+                <li>
+                  Ketuk berkas dari notifikasi atau Pengelola File, lalu aktifkan{" "}
+                  <span className="text-zinc-200 font-medium">
+                    Izinkan dari sumber ini
+                  </span>{" "}
+                  jika diminta.
+                </li>
+                <li>
+                  Ketuk <span className="text-zinc-200 font-medium">Pasang</span>{" "}
+                  dan buka BacaBerkas langsung dari layar utama.
+                </li>
+              </ol>
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await installPrompt.prompt();
+                    const choice = await installPrompt.userChoice;
+                    if (choice.outcome === "accepted") {
+                      setIsStandalone(true);
+                      setInstallGuideOpen(false);
+                    }
+                    setInstallPrompt(null);
+                  }}
+                  className="mt-1 text-[11px] text-rose-400 hover:text-rose-300 underline underline-offset-4 cursor-pointer"
+                >
+                  Atau pasang sebagai aplikasi web (PWA) di perangkat ini
+                </button>
+              )}
             </div>
           </div>
         </div>

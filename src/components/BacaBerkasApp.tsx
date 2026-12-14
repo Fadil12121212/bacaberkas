@@ -51,6 +51,7 @@ export function BacaBerkasApp() {
   const [activeView, setActiveView] = useState<HeaderView>("all-tools");
   const [selectedToolId, setSelectedToolId] = useState<ToolId | null>(null);
   const [incomingFile, setIncomingFile] = useState<File | null>(null);
+  const [readerHasTabs, setReaderHasTabs] = useState(false);
   const [megaOpen, setMegaOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
@@ -309,9 +310,12 @@ export function BacaBerkasApp() {
     },
   ];
 
+  const isReaderFullscreen = activeView === "reader" && readerHasTabs;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#09090B]">
-      {/* Unified Header with 6-Column Mega Menu */}
+      {/* Unified Header with 6-Column Mega Menu (hidden in full-screen Google Drive Viewer mode) */}
+      {!isReaderFullscreen && (
       <header
         ref={megaContainerRef}
         onMouseLeave={() => {
@@ -470,6 +474,7 @@ export function BacaBerkasApp() {
           />
         </div>
       </header>
+      )}
 
       {/* Mobile Fullscreen Tools Drawer */}
       <MobileToolsDrawer
@@ -479,19 +484,30 @@ export function BacaBerkasApp() {
       />
 
       {/* Main Content Workspace */}
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6">
+      <main
+        className={
+          isReaderFullscreen
+            ? "flex-1 w-full"
+            : "flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6"
+        }
+      >
         {activeView === "all-tools" && (
           <AllToolsDirectory
             selectedToolId={selectedToolId}
             onSelectTool={setSelectedToolId}
           />
         )}
-        {activeView === "reader" && (
+        <div className={activeView === "reader" ? "block" : "hidden"}>
           <DocumentReader
             incomingFile={incomingFile}
             onIncomingFileHandled={() => setIncomingFile(null)}
+            onTabsChange={(count) => setReaderHasTabs(count > 0)}
+            onBackToHome={() => {
+              setActiveView("all-tools");
+              setSelectedToolId(null);
+            }}
           />
-        )}
+        </div>
         {activeView === "image-to-pdf" && <ImageToPdf />}
       </main>
 

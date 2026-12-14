@@ -1,10 +1,12 @@
-const CACHE_NAME = "bacaberkas-v4";
+const CACHE_NAME = "bacaberkas-v5";
 
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
   "/icon",
   "/apple-icon",
+  "/icon-192",
+  "/icon-512",
   "/pdf.worker.min.mjs",
   "/tesseract-worker.min.js",
   "/tessdata/ind.traineddata.gz",

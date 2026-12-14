@@ -31,6 +31,8 @@ export function BacaBerkasApp() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
 
@@ -39,6 +41,14 @@ export function BacaBerkasApp() {
 
   useEffect(() => {
     setIsDark(document.documentElement.classList.contains("dark"));
+
+    const checkStandalone = () => {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+      setIsStandalone(standalone);
+    };
+    checkStandalone();
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
@@ -49,18 +59,27 @@ export function BacaBerkasApp() {
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
 
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+      setInstallGuideOpen(false);
+    };
+
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", handleAppInstalled);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
 
   useEffect(() => {
-    if (!aboutOpen && !megaOpen && !mobileDrawerOpen) return;
+    if (!aboutOpen && !installGuideOpen && !megaOpen && !mobileDrawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAboutOpen(false);
+        setInstallGuideOpen(false);
         setMegaOpen(false);
         setMobileDrawerOpen(false);
       }
@@ -68,7 +87,7 @@ export function BacaBerkasApp() {
     window.addEventListener("keydown", onKeyDown);
 
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [aboutOpen, megaOpen, mobileDrawerOpen]);
+  }, [aboutOpen, installGuideOpen, megaOpen, mobileDrawerOpen]);
 
   useEffect(() => {
     if (!megaOpen) return;
@@ -97,9 +116,15 @@ export function BacaBerkasApp() {
   };
 
   const handleInstallPwa = async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) {
+      setInstallGuideOpen(true);
+      return;
+    }
     await installPrompt.prompt();
-    await installPrompt.userChoice;
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setIsStandalone(true);
+    }
     setInstallPrompt(null);
   };
 
@@ -291,7 +316,7 @@ export function BacaBerkasApp() {
                 <span>Jelajahi Alat</span>
               </button>
 
-              {installPrompt && (
+              {!isStandalone && (
                 <button
                   type="button"
                   onClick={handleInstallPwa}
@@ -378,6 +403,79 @@ export function BacaBerkasApp() {
         {activeView === "reader" && <DocumentReader />}
         {activeView === "image-to-pdf" && <ImageToPdf />}
       </main>
+
+      {/* Install Guide Modal (Fallback when beforeinstallprompt is unavailable) */}
+      {installGuideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="install-guide-title"
+          onClick={() => setInstallGuideOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 dark:bg-black/60 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#E11D48] text-white">
+                  <Download className="h-3.5 w-3.5" />
+                </div>
+                <h2
+                  id="install-guide-title"
+                  className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                >
+                  Pasang BacaBerkas di Perangkat
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(false)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                aria-label="Tutup"
+                title="Tutup (Esc)"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Browser Anda tidak memunculkan pop-up instalasi otomatis. Ikuti langkah singkat berikut agar BacaBerkas dapat dibuka langsung dari layar utama dan bekerja offline:
+            </p>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-1">
+                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  Android (Chrome)
+                </p>
+                <p className="leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  Buka tautan ini di browser Chrome, lalu ketuk ikon titik tiga (<span className="font-semibold text-zinc-900 dark:text-zinc-100">⋮</span>) di pojok kanan atas → pilih <span className="font-semibold text-zinc-900 dark:text-zinc-100">&ldquo;Instal aplikasi&rdquo;</span>.
+                </p>
+              </div>
+
+              <div className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3 space-y-1">
+                <p className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  iPhone / iPad (Safari)
+                </p>
+                <p className="leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  Ketuk ikon <span className="font-semibold text-zinc-900 dark:text-zinc-100">Bagikan</span> (kotak dengan panah ke atas) di bilah bawah → pilih <span className="font-semibold text-zinc-900 dark:text-zinc-100">&ldquo;Tambahkan ke Layar Utama&rdquo;</span>.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(false)}
+                className="h-8 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-3.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* About Modal */}
       {aboutOpen && (

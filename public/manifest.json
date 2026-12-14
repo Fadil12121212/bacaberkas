@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "BacaBerkas — Pembaca & Konverter Dokumen",
   "short_name": "BacaBerkas",
   "description": "Pembaca dokumen multi-format dan konverter PDF cepat langsung di browser. Privasi terjaga, 100% di perangkat Anda.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#E11D48",
@@ -10,16 +12,22 @@
   "lang": "id",
   "icons": [
     {
-      "src": "/icon",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/apple-icon",
-      "sizes": "180x180",
+      "src": "/icon-192",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

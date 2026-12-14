@@ -24,9 +24,27 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+interface IncomingFileDetail {
+  name: string;
+  type: string;
+  base64: string;
+}
+
+function base64ToFile(detail: IncomingFileDetail): File {
+  const binary = atob(detail.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], detail.name || "dokumen", {
+    type: detail.type || "application/octet-stream",
+  });
+}
+
 export function BacaBerkasApp() {
   const [activeView, setActiveView] = useState<HeaderView>("all-tools");
   const [selectedToolId, setSelectedToolId] = useState<ToolId | null>(null);
+  const [incomingFile, setIncomingFile] = useState<File | null>(null);
   const [megaOpen, setMegaOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
@@ -68,9 +86,40 @@ export function BacaBerkasApp() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleAppInstalled);
 
+    const handleIncomingFileDetail = (detail: IncomingFileDetail | undefined) => {
+      if (!detail || !detail.base64) return;
+      try {
+        const file = base64ToFile(detail);
+        setIncomingFile(file);
+        setActiveView("reader");
+        setSelectedToolId(null);
+      } catch {
+        // ignore invalid base64 payloads
+      }
+    };
+
+    const win = window as Window & {
+      __BACABERKAS_PENDING_FILE__?: IncomingFileDetail;
+    };
+    if (win.__BACABERKAS_PENDING_FILE__) {
+      const pending = win.__BACABERKAS_PENDING_FILE__;
+      delete win.__BACABERKAS_PENDING_FILE__;
+      handleIncomingFileDetail(pending);
+    }
+
+    const onIncomingEvent = (e: Event) => {
+      const custom = e as CustomEvent<IncomingFileDetail>;
+      if (win.__BACABERKAS_PENDING_FILE__) {
+        delete win.__BACABERKAS_PENDING_FILE__;
+      }
+      handleIncomingFileDetail(custom.detail);
+    };
+    window.addEventListener("bacaberkas:incoming-file", onIncomingEvent);
+
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("bacaberkas:incoming-file", onIncomingEvent);
     };
   }, []);
 
@@ -400,7 +449,12 @@ export function BacaBerkasApp() {
             onSelectTool={setSelectedToolId}
           />
         )}
-        {activeView === "reader" && <DocumentReader />}
+        {activeView === "reader" && (
+          <DocumentReader
+            incomingFile={incomingFile}
+            onIncomingFileHandled={() => setIncomingFile(null)}
+          />
+        )}
         {activeView === "image-to-pdf" && <ImageToPdf />}
       </main>
 

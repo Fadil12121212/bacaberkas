@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BacaBerkas</string>
+    <string name="title_activity_main">BacaBerkas</string>
+    <string name="package_name">id.mrfdl.bacaberkas</string>
+    <string name="custom_url_scheme">id.mrfdl.bacaberkas</string>
+</resources>

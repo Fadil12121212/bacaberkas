@@ -116,7 +116,15 @@ function cleanupTabResources(tab: DocTab) {
   tab.sheets = [];
 }
 
-export function DocumentReader() {
+interface DocumentReaderProps {
+  incomingFile?: File | null;
+  onIncomingFileHandled?: () => void;
+}
+
+export function DocumentReader({
+  incomingFile = null,
+  onIncomingFileHandled,
+}: DocumentReaderProps) {
   const [tabs, setTabs] = useState<DocTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [recentFiles, setRecentFiles] = useState<RecentFileRecord[]>([]);
@@ -339,6 +347,12 @@ export function DocumentReader() {
     },
     [privateMode, refreshHistory, updateTab]
   );
+
+  useEffect(() => {
+    if (!incomingFile) return;
+    openFileInTab(incomingFile);
+    onIncomingFileHandled?.();
+  }, [incomingFile, onIncomingFileHandled, openFileInTab]);
 
   const closeTab = useCallback(
     (id: string) => {

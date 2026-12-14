@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+export const dynamic = "force-static";
+
 export const alt =
   "BacaBerkas — Pembaca Dokumen Multi-Format & 29 Alat PDF Lokal di Browser";
 

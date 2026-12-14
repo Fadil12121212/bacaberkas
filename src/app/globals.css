@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f8fafc;
+  --foreground: #18181b;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* Document preview typography (DOCX & Markdown) */
+.doc-prose {
+  line-height: 1.65;
+  color: inherit;
+}
+
+.doc-prose h1 {
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.25;
+}
+
+.doc-prose h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 1.35rem;
+  margin-bottom: 0.6rem;
+  line-height: 1.3;
+}
+
+.doc-prose h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-top: 1.1rem;
+  margin-bottom: 0.5rem;
+}
+
+.doc-prose p {
+  margin-top: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.doc-prose ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.6rem 0;
+}
+
+.doc-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.6rem 0;
+}
+
+.doc-prose li {
+  margin: 0.25rem 0;
+}
+
+.doc-prose blockquote {
+  border-left: 2px solid #71717a;
+  padding-left: 1rem;
+  margin: 1rem 0;
+  color: #52525b;
+}
+
+.dark .doc-prose blockquote {
+  color: #a1a1aa;
+}
+
+.doc-prose pre {
+  background-color: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  padding: 0.875rem 1rem;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 0.85rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.dark .doc-prose pre {
+  background-color: #18181b;
+  border-color: #27272a;
+}
+
+.doc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: #f4f4f5;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+}
+
+.dark .doc-prose code {
+  background-color: #27272a;
+}
+
+.doc-prose pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.doc-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+
+.doc-prose th,
+.doc-prose td {
+  border: 1px solid #e4e4e7;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.dark .doc-prose th,
+.dark .doc-prose td {
+  border-color: #27272a;
+}
+
+.doc-prose th {
+  background-color: #f4f4f5;
+  font-weight: 600;
+}
+
+.dark .doc-prose th {
+  background-color: #18181b;
+}
+
+.doc-prose a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.doc-prose hr {
+  border: 0;
+  border-top: 1px solid #e4e4e7;
+  margin: 1.5rem 0;
+}
+
+.dark .doc-prose hr {
+  border-top-color: #27272a;
+}
+
+mark.search-hit {
+  background-color: #fef08a;
+  color: #18181b;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

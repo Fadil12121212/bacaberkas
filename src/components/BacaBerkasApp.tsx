@@ -1,0 +1,439 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ChevronDown,
+  Download,
+  FileText,
+  Info,
+  LayoutGrid,
+  Moon,
+  Sun,
+  X,
+} from "lucide-react";
+import { AllToolsDirectory } from "./AllToolsDirectory";
+import { DocumentReader } from "./DocumentReader";
+import { ImageToPdf } from "./ImageToPdf";
+import { MobileToolsDrawer, ToolsMegaMenu } from "./ToolsMegaMenu";
+import { ToolId } from "@/lib/tools-registry";
+
+type HeaderView = "all-tools" | "reader" | "image-to-pdf";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+export function BacaBerkasApp() {
+  const [activeView, setActiveView] = useState<HeaderView>("all-tools");
+  const [selectedToolId, setSelectedToolId] = useState<ToolId | null>(null);
+  const [megaOpen, setMegaOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+
+  const megaContainerRef = useRef<HTMLDivElement | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains("dark"));
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!aboutOpen && !megaOpen && !mobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAboutOpen(false);
+        setMegaOpen(false);
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [aboutOpen, megaOpen, mobileDrawerOpen]);
+
+  useEffect(() => {
+    if (!megaOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (
+        megaContainerRef.current &&
+        !megaContainerRef.current.contains(e.target as Node)
+      ) {
+        setMegaOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [megaOpen]);
+
+  const toggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    document.documentElement.classList.toggle("dark", nextDark);
+    try {
+      localStorage.setItem("bacaberkas-theme", nextDark ? "dark" : "light");
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
+
+  const openToolFromNav = (toolId: ToolId) => {
+    setActiveView("all-tools");
+    setSelectedToolId(toolId);
+    setMegaOpen(false);
+  };
+
+  const navShortcuts: {
+    id: string;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+  }[] = [
+    {
+      id: "all-tools",
+      label: "Semua Alat",
+      active: activeView === "all-tools" && selectedToolId === null,
+      onClick: () => {
+        setActiveView("all-tools");
+        setSelectedToolId(null);
+        setMegaOpen(false);
+      },
+    },
+    {
+      id: "reader",
+      label: "Baca Dokumen",
+      active: activeView === "reader",
+      onClick: () => {
+        setActiveView("reader");
+        setMegaOpen(false);
+      },
+    },
+    {
+      id: "merge",
+      label: "Gabung PDF",
+      active: activeView === "all-tools" && selectedToolId === "merge",
+      onClick: () => openToolFromNav("merge"),
+    },
+    {
+      id: "compress",
+      label: "Kompres PDF",
+      active: activeView === "all-tools" && selectedToolId === "compress",
+      onClick: () => openToolFromNav("compress"),
+    },
+    {
+      id: "image-to-pdf",
+      label: "Gambar ke PDF",
+      active: activeView === "image-to-pdf",
+      onClick: () => {
+        setActiveView("image-to-pdf");
+        setMegaOpen(false);
+      },
+    },
+  ];
+
+  const mobileShortcuts: {
+    id: string;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+  }[] = [
+    {
+      id: "all-tools",
+      label: "Semua Alat",
+      active: activeView === "all-tools" && selectedToolId === null,
+      onClick: () => {
+        setActiveView("all-tools");
+        setSelectedToolId(null);
+      },
+    },
+    {
+      id: "reader",
+      label: "Baca Dokumen",
+      active: activeView === "reader",
+      onClick: () => setActiveView("reader"),
+    },
+    {
+      id: "merge",
+      label: "Gabung PDF",
+      active: activeView === "all-tools" && selectedToolId === "merge",
+      onClick: () => openToolFromNav("merge"),
+    },
+    {
+      id: "compress",
+      label: "Kompres",
+      active: activeView === "all-tools" && selectedToolId === "compress",
+      onClick: () => openToolFromNav("compress"),
+    },
+    {
+      id: "ocr",
+      label: "Scan & OCR",
+      active: activeView === "all-tools" && selectedToolId === "ocr",
+      onClick: () => openToolFromNav("ocr"),
+    },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#09090B]">
+      {/* Unified Header with 6-Column Mega Menu */}
+      <header
+        ref={megaContainerRef}
+        onMouseLeave={() => {
+          hoverTimerRef.current = setTimeout(() => setMegaOpen(false), 180);
+        }}
+        onMouseEnter={() => {
+          if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+        }}
+        className="sticky top-0 z-30 border-b border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-[#111113]"
+      >
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex h-14 items-center justify-between gap-4">
+            {/* Left: Crimson Rose Brand Logo */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView("all-tools");
+                setSelectedToolId(null);
+                setMegaOpen(false);
+              }}
+              className="flex items-center gap-2.5 shrink-0 cursor-pointer"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D48] text-white">
+                <FileText className="h-4 w-4" />
+              </div>
+              <span className="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                BacaBerkas
+              </span>
+            </button>
+
+            {/* Center: Desktop Shortcuts + Mega-Menu Trigger (>= 1024px) */}
+            <nav
+              aria-label="Navigasi utama"
+              className="hidden lg:flex h-full items-center gap-1"
+            >
+              {navShortcuts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`relative h-full inline-flex items-center px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                    item.active
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  {item.label}
+                  {item.active && (
+                    <span className="absolute inset-x-2 bottom-0 h-0.5 bg-[#E11D48]" />
+                  )}
+                </button>
+              ))}
+
+              <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-800 mx-1" />
+
+              <button
+                type="button"
+                aria-expanded={megaOpen}
+                onMouseEnter={() => {
+                  if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+                  setMegaOpen(true);
+                }}
+                onClick={() => setMegaOpen((v) => !v)}
+                className={`inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                  megaOpen
+                    ? "bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
+                    : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                }`}
+              >
+                <span>Jelajahi Alat</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                    megaOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </nav>
+
+            {/* Right: Mobile "Jelajahi Alat" + Install + Theme Toggle + About Info */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                className="inline-flex lg:hidden h-8 items-center gap-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 cursor-pointer"
+                aria-label="Jelajahi Alat"
+              >
+                <LayoutGrid className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                <span>Jelajahi Alat</span>
+              </button>
+
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={handleInstallPwa}
+                  aria-label="Download aplikasi ke perangkat"
+                  title="Download aplikasi ke perangkat"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Download</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                aria-label={isDark ? "Mode Terang" : "Mode Gelap"}
+                title={isDark ? "Mode Terang" : "Mode Gelap"}
+              >
+                {isDark ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAboutOpen(true)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                aria-label="Tentang BacaBerkas"
+                title="Tentang BacaBerkas"
+              >
+                <Info className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile Row 2 Navigation (< 1024px) */}
+          <nav
+            aria-label="Navigasi seluler"
+            className="flex lg:hidden items-center gap-1 border-t border-zinc-100 dark:border-zinc-800/80 py-1.5 overflow-x-auto no-scrollbar whitespace-nowrap"
+          >
+            {mobileShortcuts.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                  item.active
+                    ? "bg-rose-600 text-white"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* 6-Column Floating Mega Menu (Desktop) */}
+          <ToolsMegaMenu
+            open={megaOpen}
+            onClose={() => setMegaOpen(false)}
+            onSelectTool={openToolFromNav}
+          />
+        </div>
+      </header>
+
+      {/* Mobile Fullscreen Tools Drawer */}
+      <MobileToolsDrawer
+        open={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        onSelectTool={openToolFromNav}
+      />
+
+      {/* Main Content Workspace */}
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6">
+        {activeView === "all-tools" && (
+          <AllToolsDirectory
+            selectedToolId={selectedToolId}
+            onSelectTool={setSelectedToolId}
+          />
+        )}
+        {activeView === "reader" && <DocumentReader />}
+        {activeView === "image-to-pdf" && <ImageToPdf />}
+      </main>
+
+      {/* About Modal */}
+      {aboutOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="about-modal-title"
+          onClick={() => setAboutOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 dark:bg-black/60 px-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#E11D48] text-white">
+                  <FileText className="h-3.5 w-3.5" />
+                </div>
+                <h2
+                  id="about-modal-title"
+                  className="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+                >
+                  BacaBerkas v1.0
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAboutOpen(false)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                aria-label="Tutup"
+                title="Tutup (Esc)"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Pembaca dokumen multi-format dan utilitas PDF yang berjalan
+              sepenuhnya di browser perangkat Anda.
+            </p>
+
+            <div className="border-t border-zinc-100 dark:border-zinc-800 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-700 dark:text-zinc-300">
+              <span>Dibuat oleh mrfdl</span>
+              <a
+                href="https://github.com/Fadil12121212"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-zinc-600 dark:text-zinc-400 underline underline-offset-4 hover:text-rose-600 dark:hover:text-rose-400 transition-colors duration-150"
+              >
+                GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

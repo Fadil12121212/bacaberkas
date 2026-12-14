@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BacaBerkas v1.0
 
-## Getting Started
+Aplikasi web PWA modern untuk membaca dokumen multi-format dan mengolah berkas PDF serta dokumen kantor secara **100% di sisi klien (browser)** — tanpa mengunggah berkas ke server eksternal dan tetap berjalan dalam mode offline.
 
-First, run the development server:
+Dibuat oleh **[mrfdl](https://github.com/Fadil12121212)**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Fitur Utama
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 1. Pembaca Dokumen Multi-Format (`Baca Dokumen`)
+- Mendukung **PDF** (termasuk PDF terkunci kata sandi), **DOCX** (disanitasi dengan `DOMPurify`), **XLSX / XLS / CSV** (multi-sheet interaktif), **Markdown (`.md`)**, **TXT**, dan gambar (**JPG, PNG, WEBP**).
+- Multi-tab hingga 4 berkas sekaligus, pencarian teks, zoom, rotasi, mode layar penuh, pintasan keyboard (`Kiri`/`Kanan`, `+`/`-`, `Esc`), ekspor teks/tabel ke PDF, riwayat lokal `IndexedDB` (maks. 5 berkas, batas 15 MB), dan sakelar **Mode Privat**.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 2. Utilitas PDF & Konversi Dokumen Lengkap
+- **Susun & Pindai**: Gabung PDF, Pisah PDF, Atur/Putar/Hapus Halaman, Scan Kamera HP.
+- **Optimasi & Perbaikan**: Kompres PDF, Perbaiki PDF (Repair), Ekstrak Teks (OCR `ind` & `eng` 100% lokal tanpa CDN).
+- **Konversi ke PDF**: Gambar ke PDF, Word ke PDF, Excel ke PDF, PowerPoint ke PDF, HTML/Markdown ke PDF.
+- **Konversi dari PDF & Office**: PDF ke Gambar (satuan & `.zip`), PDF ke Word (`.docx`), PDF ke Excel (`.xlsx`), PDF ke PowerPoint (`.pptx`), PDF ke Markdown (`.md`), PDF ke PDF/A, serta Konversi Office & Data (`DOCX` → `MD`/`TXT`, `XLSX`/`CSV`/`JSON`).
+- **Edit & Formulir**: Edit Teks/Stabilo/Kotak PDF, Isi Formulir PDF (AcroForm + Flatten), Tanda Tangan & Watermark, Nomor Halaman, Potong (Crop) PDF.
+- **Keamanan & Analisis**: Kunci PDF (AES-256), Buka PDF berpassword, Sensor Permanen (Redact), Bandingkan 2 PDF (berdampingan & overlay), Edit/Hapus Metadata, dan Ringkas Dokumen lokal.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Teknologi
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4
+- **PDF & Dokumen**: `pdfjs-dist`, `pdf-lib`, `@cantoo/pdf-lib`, `mammoth`, `xlsx`, `docx`, `pptxgenjs`, `react-markdown`, `dompurify`
+- **OCR & Arsip**: `tesseract.js` (worker, core WASM, dan `tessdata` lokal di `public/`), `jszip`
+- **PWA**: `manifest.json` + Service Worker (`public/sw.js`) dengan dukungan instalasi di desktop maupun mobile.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Cara Penginstalan & Menjalankan Lokal
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Prasyarat
+- **Node.js** versi 20 atau lebih baru
+- **npm** (bawaan Node.js)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Langkah Instalasi
+
+1. **Clone repositori**
+   ```bash
+   git clone https://github.com/Fadil12121212/bacaberkas.git
+   cd bacaberkas
+   ```
+
+2. **Instal dependensi**
+   ```bash
+   npm install
+   ```
+
+3. **Jalankan mode pengembangan (development)**
+   ```bash
+   npm run dev
+   ```
+   Buka `http://localhost:3000` di browser.
+
+4. **Build & jalankan mode produksi**
+   ```bash
+   npm run build
+   npm run start
+   ```
+   Untuk menggunakan port lain (misalnya `3005`):
+   ```bash
+   npx next start -p 3005
+   ```
+
+### Instalasi sebagai PWA (Desktop & HP)
+1. Buka aplikasi melalui browser berbasis Chromium (Chrome, Edge) atau Safari di iOS/macOS (HTTPS atau `localhost`).
+2. Klik tombol **Download** di pojok kanan atas header (atau ikon install pada bilah alamat browser) untuk memasangnya sebagai aplikasi mandiri.

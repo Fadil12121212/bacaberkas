@@ -1,4 +1,4 @@
-const CACHE_NAME = "bacaberkas-v6";
+const CACHE_NAME = "bacaberkas-v7";
 
 const STATIC_ASSETS = [
   "/",
@@ -101,6 +101,14 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === "navigate") {
+          const shell = await caches.match("/");
+          if (shell) return shell;
+        }
+        return Response.error();
+      })
   );
 });

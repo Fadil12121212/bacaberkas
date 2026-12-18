@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { stripExtension } from "@/lib/file-utils";
+import { stripExtension, validateFileSignature } from "@/lib/file-utils";
 import { downloadPdfBytes, exportTableToPdf } from "@/lib/pdf-utils";
 
 interface SheetTable {
@@ -29,6 +29,12 @@ export function ExcelToPdf() {
     setError(null);
     setSuccessMsg(null);
     setSheets([]);
+    const sigCheck = await validateFileSignature(selected);
+    if (!sigCheck.ok) {
+      setError(sigCheck.error ?? "Berkas spreadsheet tidak valid.");
+      return;
+    }
+
     setFile(selected);
     setLoading(true);
 
@@ -36,6 +42,10 @@ export function ExcelToPdf() {
       const XLSX = await import("xlsx");
       const buf = await selected.arrayBuffer();
       const wb = XLSX.read(buf, { type: "array" });
+      if (wb.SheetNames.length === 0) {
+        setError("Spreadsheet tidak memiliki lembar kerja.");
+        return;
+      }
       const parsed: SheetTable[] = wb.SheetNames.map((name) => {
         const ws = wb.Sheets[name];
         const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, {

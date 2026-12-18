@@ -59,7 +59,11 @@ export function HtmlMdToPdf() {
         const clean = await sanitizeHtmlStrict(rawCode);
         const div = document.createElement("div");
         div.innerHTML = clean;
-        textForPdf = div.textContent || div.innerText || rawCode;
+        textForPdf = (div.textContent || div.innerText || "").trim();
+        if (!textForPdf) {
+          setError("Tidak ada teks yang dapat diekspor dari HTML ini.");
+          return;
+        }
       }
       const bytes = await exportTextToPdf(title, textForPdf);
       downloadPdfBytes(bytes, `${title}.pdf`);

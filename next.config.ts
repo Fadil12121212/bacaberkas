@@ -58,6 +58,14 @@ const nextConfig: NextConfig = {
                   key: "Permissions-Policy",
                   value: "camera=(self), microphone=(), geolocation=()",
                 },
+                {
+                  key: "Cross-Origin-Opener-Policy",
+                  value: "same-origin",
+                },
+                {
+                  key: "X-Permitted-Cross-Domain-Policies",
+                  value: "none",
+                },
               ],
             },
           ];

@@ -734,7 +734,7 @@ export function DocumentReader({
           if (isStale()) return;
           const tmp = document.createElement("div");
           tmp.innerHTML = clean;
-          const extractedText = tmp.textContent || tmp.innerText || raw;
+          const extractedText = (tmp.textContent || tmp.innerText || "").trim();
           updateTab(id, {
             sanitizedHtml: clean,
             plainText: extractedText,

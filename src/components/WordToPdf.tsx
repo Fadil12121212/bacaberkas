@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { stripExtension } from "@/lib/file-utils";
+import { stripExtension, validateFileSignature } from "@/lib/file-utils";
 import { downloadPdfBytes, exportTextToPdf } from "@/lib/pdf-utils";
 import { sanitizeHtmlStrict } from "@/lib/sanitize";
 
@@ -33,6 +33,12 @@ export function WordToPdf() {
     }
     if (ext !== "docx") {
       setError("Pilih file berformat Word (.docx).");
+      return;
+    }
+
+    const sigCheck = await validateFileSignature(selected);
+    if (!sigCheck.ok) {
+      setError(sigCheck.error ?? "Berkas Word (.docx) tidak valid.");
       return;
     }
 

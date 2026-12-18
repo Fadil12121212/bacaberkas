@@ -4,7 +4,11 @@ import React, { useState } from "react";
 import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { getFileExtension, stripExtension } from "@/lib/file-utils";
+import {
+  getFileExtension,
+  stripExtension,
+  validateFileSignature,
+} from "@/lib/file-utils";
 import { downloadFile } from "@/lib/download";
 
 type SourceKind = "docx" | "spreadsheet" | "csv" | "json";
@@ -50,6 +54,12 @@ export function OfficeConverter() {
       return;
     }
 
+    const sigCheck = await validateFileSignature(selected);
+    if (!sigCheck.ok) {
+      setError(sigCheck.error ?? "Berkas tidak valid.");
+      return;
+    }
+
     setFile(selected);
     setSourceKind(kind);
 
@@ -63,17 +73,20 @@ export function OfficeConverter() {
       } else if (kind === "json") {
         const txt = await selected.text();
         setPreview(txt.slice(0, 4000));
-      } else {
+      } else if (kind === "csv") {
         const txt = await selected.text();
-        if (kind === "csv") {
-          setPreview(txt.slice(0, 4000));
-        } else {
-          const XLSX = await import("xlsx");
-          const wb = XLSX.read(await selected.arrayBuffer(), { type: "array" });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          const json = XLSX.utils.sheet_to_json(ws);
-          setPreview(JSON.stringify(json.slice(0, 30), null, 2));
+        setPreview(txt.slice(0, 4000));
+      } else {
+        const XLSX = await import("xlsx");
+        const wb = XLSX.read(await selected.arrayBuffer(), { type: "array" });
+        const firstSheet = wb.SheetNames[0];
+        if (!firstSheet || !wb.Sheets[firstSheet]) {
+          setError("Spreadsheet tidak memiliki lembar kerja.");
+          return;
         }
+        const ws = wb.Sheets[firstSheet];
+        const json = XLSX.utils.sheet_to_json(ws);
+        setPreview(JSON.stringify(json.slice(0, 30), null, 2));
       }
     } catch (err) {
       console.error(err);
@@ -131,7 +144,11 @@ export function OfficeConverter() {
           sourceKind === "csv"
             ? XLSX.read(await file.text(), { type: "string" })
             : XLSX.read(await file.arrayBuffer(), { type: "array" });
-        const ws = wb.Sheets[wb.SheetNames[0]];
+        const firstSheet = wb.SheetNames[0];
+        if (!firstSheet || !wb.Sheets[firstSheet]) {
+          throw new Error("Spreadsheet tidak memiliki lembar kerja.");
+        }
+        const ws = wb.Sheets[firstSheet];
 
         if (target === "json") {
           const json = XLSX.utils.sheet_to_json(ws, { defval: "" });

@@ -39,6 +39,11 @@ export function OcrExtractor() {
         workerRef.current.terminate().catch(() => undefined);
         workerRef.current = null;
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);

@@ -132,6 +132,23 @@ function getFormatBadge(docKind: SupportedDocKind, fileName: string): string {
   }
 }
 
+function getFormatBadgeStyle(docKind: SupportedDocKind): string {
+  switch (docKind) {
+    case "pdf":
+      return "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30";
+    case "docx":
+      return "bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30";
+    case "spreadsheet":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30";
+    case "pptx":
+      return "bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30";
+    case "image":
+      return "bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30";
+    default:
+      return "bg-zinc-100 text-zinc-700 border-zinc-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700";
+  }
+}
+
 function highlightTextParts(text: string, query: string): React.ReactNode {
   if (!query.trim()) return text;
   const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -287,12 +304,12 @@ const PdfPageCanvas = React.memo(function PdfPageCanvas({
         width: `${Math.max(1, Math.floor(width))}px`,
         height: `${Math.max(1, Math.floor(height))}px`,
       }}
-      className={`relative shrink-0 bg-white shadow-lg overflow-hidden ${
+      className={`relative shrink-0 rounded-[4px] bg-white overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.08),0_10px_28px_rgba(0,0,0,0.08)] ${
         isActiveSearchMatch
           ? "ring-2 ring-rose-500"
           : isSearchMatch
-            ? "ring-2 ring-amber-400/80"
-            : "ring-1 ring-zinc-800/60"
+            ? "ring-2 ring-amber-400/90"
+            : "ring-1 ring-black/5 dark:ring-white/10"
       }`}
     >
       <canvas ref={canvasRef} className="block bg-white" />
@@ -1468,7 +1485,7 @@ export function DocumentReader({
   return (
     <div
       ref={viewerRootRef}
-      className="fixed inset-0 h-dvh w-screen z-40 bg-zinc-950 text-zinc-100 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-0 h-dvh w-screen z-40 bg-[#F4F4F5] dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
     >
       {/* Hidden input for adding more tabs */}
       <input
@@ -1484,20 +1501,20 @@ export function DocumentReader({
         }}
       />
 
-      {/* Sticky Top Floating Header Toolbar */}
+      {/* Sticky Frosted Header Toolbar */}
       <header
-        className={`sticky top-0 min-h-12 bg-zinc-900/95 backdrop-blur border-b border-zinc-800 px-3 py-1.5 flex items-center justify-between gap-2 z-30 shrink-0 transition-opacity duration-200 ${
+        className={`sticky top-0 h-13 bg-white/85 dark:bg-[#111113]/85 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 px-3 sm:px-4 flex items-center justify-between gap-3 z-30 shrink-0 transition-opacity duration-200 ${
           uiVisible || searchOpen
             ? "opacity-100"
             : "opacity-0 pointer-events-none"
         }`}
       >
-        {/* Left: Back button + Active filename & size + Format badge */}
+        {/* Left: Back button + Format pill + Filename & inline size */}
         <div className="flex items-center gap-2 min-w-0 shrink">
           <button
             type="button"
             onClick={() => onBackToHome?.()}
-            className="inline-flex h-10 w-10 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-10 w-10 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Kembali ke beranda alat"
             title="Kembali ke Semua Alat"
           >
@@ -1506,28 +1523,28 @@ export function DocumentReader({
 
           {activeTab && (
             <div className="flex items-center gap-2 min-w-0">
-              <div className="min-w-0">
-                <p
-                  title={activeTab.file.name}
-                  className="truncate font-medium text-xs sm:text-sm text-zinc-100 max-w-[120px] sm:max-w-[240px]"
-                >
-                  {activeTab.file.name}
-                </p>
-                <p className="text-[10px] text-zinc-400 tabular-nums leading-tight">
-                  {formatFileSize(activeTab.file.size)}
-                </p>
-              </div>
-              <span className="shrink-0 rounded bg-zinc-800 border border-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-zinc-300">
+              <span
+                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${getFormatBadgeStyle(activeTab.docKind)}`}
+              >
                 {getFormatBadge(activeTab.docKind, activeTab.file.name)}
+              </span>
+              <span
+                title={activeTab.file.name}
+                className="truncate font-semibold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 max-w-[115px] sm:max-w-[230px]"
+              >
+                {activeTab.file.name}
+              </span>
+              <span className="hidden sm:inline shrink-0 text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                · {formatFileSize(activeTab.file.size)}
               </span>
             </div>
           )}
         </div>
 
-        {/* Center: Multi-tab switcher or DOCX view mode toggle */}
+        {/* Center: Multi-tab segmented pills or DOCX view mode switcher */}
         <div className="hidden md:flex items-center gap-2 min-w-0">
           {tabs.length >= 2 && (
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[32vw] px-1">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-0.5 overflow-x-auto no-scrollbar max-w-[34vw]">
               {tabs.map((tab) => {
                 const isActive = tab.id === activeTab?.id;
                 return (
@@ -1544,10 +1561,10 @@ export function DocumentReader({
                         setActiveTabId(tab.id);
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs cursor-pointer transition-colors duration-150 max-w-[140px] shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs cursor-pointer transition-all duration-150 max-w-[140px] shrink-0 ${
                       isActive
-                        ? "bg-rose-600 text-white font-medium"
-                        : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-800"
+                        ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-medium shadow-xs"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                     }`}
                   >
                     <span className="truncate">{tab.file.name}</span>
@@ -1557,7 +1574,7 @@ export function DocumentReader({
                         e.stopPropagation();
                         closeTab(tab.id);
                       }}
-                      className="rounded-full p-0.5 hover:bg-black/20 cursor-pointer"
+                      className="rounded p-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                       aria-label={`Tutup ${tab.file.name}`}
                     >
                       <X className="h-3 w-3" />
@@ -1569,14 +1586,14 @@ export function DocumentReader({
           )}
 
           {activeTab?.docKind === "docx" && !activeTab.loading && !activeTab.error && (
-            <div className="inline-flex items-center rounded-md border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
+            <div className="inline-flex items-center rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => updateTab(activeTab.id, { docxMode: "pages" })}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-all cursor-pointer ${
                   activeTab.docxMode === "pages"
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                 }`}
                 title="Mode Dokumen (Halaman A4)"
               >
@@ -1586,10 +1603,10 @@ export function DocumentReader({
               <button
                 type="button"
                 onClick={() => updateTab(activeTab.id, { docxMode: "compact" })}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-all cursor-pointer ${
                   activeTab.docxMode === "compact"
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
                 }`}
                 title="Mode Baca Ringkas (ramah layar HP)"
               >
@@ -1600,13 +1617,13 @@ export function DocumentReader({
           )}
         </div>
 
-        {/* Right: Add, Copy, Export PDF, Search, Fullscreen, Download, Close */}
+        {/* Right: Clean action group + Primary Download + Close */}
         <div className="flex items-center gap-1 shrink-0">
           {tabs.length < MAX_TABS && (
             <button
               type="button"
               onClick={() => addInputRef.current?.click()}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
               aria-label="Tambah berkas"
               title="Buka berkas lain (maks. 4)"
             >
@@ -1618,17 +1635,17 @@ export function DocumentReader({
             <button
               type="button"
               onClick={handleCopyText}
-              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
               aria-label="Salin teks dokumen"
               title="Salin Teks"
             >
               {copiedText ? (
-                <Check className="h-4 w-4 text-emerald-400" />
+                <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <Copy className="h-4 w-4" />
               )}
               <span className="hidden lg:inline">
-                {copiedText ? "Tersalin" : "Salin Teks"}
+                {copiedText ? "Tersalin" : "Salin"}
               </span>
             </button>
           )}
@@ -1638,7 +1655,7 @@ export function DocumentReader({
               type="button"
               disabled={exportingPdf}
               onClick={handleExportToPdf}
-              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 px-2.5 text-xs font-medium text-zinc-100 transition-colors duration-150 cursor-pointer disabled:opacity-60"
+              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-800/80 hover:bg-zinc-50 dark:hover:bg-zinc-800 px-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition-colors duration-150 cursor-pointer disabled:opacity-60"
               title="Ekspor pratinjau ke PDF"
             >
               {exportingPdf ? (
@@ -1656,10 +1673,10 @@ export function DocumentReader({
               setSearchOpen((prev) => !prev);
               setTimeout(() => searchInputRef.current?.focus(), 20);
             }}
-            className={`inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md transition-colors duration-150 cursor-pointer ${
+            className={`inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer ${
               searchOpen
                 ? "bg-rose-600 text-white"
-                : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
             }`}
             aria-label="Cari teks"
             title="Cari Teks (Ctrl+F)"
@@ -1670,7 +1687,7 @@ export function DocumentReader({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
             title={isFullscreen ? "Keluar layar penuh (Esc)" : "Layar penuh"}
           >
@@ -1684,11 +1701,11 @@ export function DocumentReader({
           <button
             type="button"
             onClick={handleDownloadActiveFile}
-            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3 text-xs font-medium transition-colors duration-150 cursor-pointer ml-0.5"
             aria-label="Unduh dokumen"
             title="Unduh dokumen"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Unduh</span>
           </button>
 
@@ -1696,7 +1713,7 @@ export function DocumentReader({
             <button
               type="button"
               onClick={() => closeTab(activeTab.id)}
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
               aria-label="Tutup dokumen"
               title="Tutup dokumen"
             >
@@ -1709,7 +1726,7 @@ export function DocumentReader({
       {/* Mobile secondary bar: multi-tab pills & DOCX mode switcher */}
       {(tabs.length >= 2 || activeTab?.docKind === "docx") && (
         <div
-          className={`flex md:hidden items-center justify-between gap-2 bg-zinc-900/90 border-b border-zinc-800 px-3 py-1.5 overflow-x-auto no-scrollbar shrink-0 transition-opacity duration-200 ${
+          className={`flex md:hidden items-center justify-between gap-2 bg-white/85 dark:bg-[#111113]/85 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 px-3 py-1.5 overflow-x-auto no-scrollbar shrink-0 transition-opacity duration-200 ${
             uiVisible || searchOpen
               ? "opacity-100"
               : "opacity-0 pointer-events-none"
@@ -1727,10 +1744,10 @@ export function DocumentReader({
                       setActiveTabId(tab.id);
                       setPageJumpEditing(false);
                     }}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] shrink-0 max-w-[140px] cursor-pointer ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] shrink-0 max-w-[140px] cursor-pointer transition-colors ${
                       isActive
-                        ? "bg-rose-600 text-white font-medium"
-                        : "bg-zinc-800 text-zinc-300"
+                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium"
+                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
                     }`}
                   >
                     <span className="truncate">{tab.file.name}</span>
@@ -1739,18 +1756,20 @@ export function DocumentReader({
               })}
             </div>
           ) : (
-            <span className="text-[11px] text-zinc-400">Tampilan Dokumen</span>
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Tampilan Dokumen
+            </span>
           )}
 
           {activeTab?.docKind === "docx" && !activeTab.loading && !activeTab.error && (
-            <div className="inline-flex shrink-0 items-center rounded-md border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
+            <div className="inline-flex shrink-0 items-center rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => updateTab(activeTab.id, { docxMode: "pages" })}
-                className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                className={`rounded-md px-2.5 py-0.5 font-medium cursor-pointer transition-colors ${
                   activeTab.docxMode === "pages"
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400"
                 }`}
               >
                 Halaman
@@ -1758,10 +1777,10 @@ export function DocumentReader({
               <button
                 type="button"
                 onClick={() => updateTab(activeTab.id, { docxMode: "compact" })}
-                className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                className={`rounded-md px-2.5 py-0.5 font-medium cursor-pointer transition-colors ${
                   activeTab.docxMode === "compact"
-                    ? "bg-zinc-800 text-white"
-                    : "text-zinc-400"
+                    ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                    : "text-zinc-500 dark:text-zinc-400"
                 }`}
               >
                 Ringkas
@@ -1773,8 +1792,8 @@ export function DocumentReader({
 
       {/* Floating Search Bar */}
       {searchOpen && activeTab && (
-        <div className="bg-zinc-900/95 backdrop-blur border-b border-zinc-800 px-3 py-2 flex items-center justify-center gap-2 z-30 shrink-0">
-          <div className="flex items-center gap-2 w-full max-w-lg rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1">
+        <div className="bg-white/95 dark:bg-[#111113]/95 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800 px-3 py-2 flex items-center justify-center gap-2 z-30 shrink-0">
+          <div className="flex items-center gap-2 w-full max-w-lg rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 py-1.5">
             <Search className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
             <input
               ref={searchInputRef}
@@ -1793,9 +1812,9 @@ export function DocumentReader({
                 }
               }}
               placeholder="Cari teks di dalam dokumen..."
-              className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+              className="flex-1 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
             />
-            <span className="text-[11px] text-zinc-400 tabular-nums shrink-0">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
               {totalSearchHits > 0
                 ? `${activeTab.activeMatchIdx + 1} / ${totalSearchHits}`
                 : "0 / 0"}
@@ -1805,7 +1824,7 @@ export function DocumentReader({
                 type="button"
                 disabled={totalSearchHits === 0}
                 onClick={() => handleJumpSearch(-1)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
                 aria-label="Hasil sebelumnya"
                 title="Sebelumnya"
               >
@@ -1815,7 +1834,7 @@ export function DocumentReader({
                 type="button"
                 disabled={totalSearchHits === 0}
                 onClick={() => handleJumpSearch(1)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
                 aria-label="Hasil berikutnya"
                 title="Berikutnya"
               >
@@ -1827,7 +1846,7 @@ export function DocumentReader({
                   setSearchOpen(false);
                   updateTab(activeTab.id, { searchQuery: "", activeMatchIdx: 0 });
                 }}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
                 aria-label="Tutup pencarian"
                 title="Tutup (Esc)"
               >
@@ -1841,10 +1860,10 @@ export function DocumentReader({
       {/* Action feedback or notice banner */}
       {(actionFeedback || activeTab?.notice) && (
         <div
-          className={`border-b px-3 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0 ${
+          className={`border-b px-4 py-1.5 text-xs flex items-center justify-between gap-2 shrink-0 ${
             actionFeedback?.type === "error"
-              ? "bg-red-950/90 border-red-900 text-red-200"
-              : "bg-zinc-900 border-zinc-800 text-zinc-300"
+              ? "bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-900 text-red-700 dark:text-red-200"
+              : "bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
           }`}
         >
           <span>{actionFeedback?.text || activeTab?.notice}</span>
@@ -1854,7 +1873,7 @@ export function DocumentReader({
               setActionFeedback(null);
               if (activeTab?.notice) updateTab(activeTab.id, { notice: null });
             }}
-            className="text-current hover:text-white cursor-pointer"
+            className="text-current cursor-pointer"
             aria-label="Tutup pemberitahuan"
           >
             <X className="h-3.5 w-3.5" />
@@ -1872,15 +1891,15 @@ export function DocumentReader({
         onPointerUp={handleContentPointerUp}
         className={`flex-1 overflow-auto relative touch-pan-x touch-pan-y ${
           activeTab?.docKind === "docx" && activeTab.docxMode === "pages"
-            ? "bg-[#E5E7EB] dark:bg-[#18181B]"
-            : "bg-zinc-950"
+            ? "bg-[#E5E7EB] dark:bg-[#141416]"
+            : "bg-[#F4F4F5] dark:bg-[#0B0B0D]"
         }`}
       >
         <div ref={pinchTargetRef} className="min-h-full w-full flex flex-col">
           {activeTab?.loading && (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 py-24 text-zinc-400">
-              <Loader2 className="h-6 w-6 animate-spin text-rose-500" />
-              <p className="text-xs">Memuat dokumen...</p>
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 py-24 text-zinc-500 dark:text-zinc-400">
+              <Loader2 className="h-6 w-6 animate-spin text-rose-600 dark:text-rose-500" />
+              <p className="text-xs font-medium">Memuat dokumen...</p>
             </div>
           )}
 
@@ -1888,17 +1907,17 @@ export function DocumentReader({
             <div className="flex-1 flex items-center justify-center p-6">
               <form
                 onSubmit={handlePasswordSubmit}
-                className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 space-y-4"
+                className="w-full max-w-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-6 shadow-sm space-y-4"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-200">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">
                     <Lock className="h-4 w-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-100">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       PDF Dilindungi Kata Sandi
                     </h3>
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       Masukkan kata sandi untuk membaca dokumen ini.
                     </p>
                   </div>
@@ -1915,18 +1934,18 @@ export function DocumentReader({
                   }
                   placeholder="Kata sandi dokumen"
                   autoFocus
-                  className="w-full h-10 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
+                  className="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 px-3 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500"
                 />
 
                 {activeTab.passwordError && (
-                  <p className="text-xs text-red-400">
+                  <p className="text-xs text-red-600 dark:text-red-400">
                     {activeTab.passwordError}
                   </p>
                 )}
 
                 <button
                   type="submit"
-                  className="w-full h-10 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="w-full h-10 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors duration-150 cursor-pointer"
                 >
                   Buka Dokumen
                 </button>
@@ -1936,8 +1955,12 @@ export function DocumentReader({
 
           {!activeTab?.loading && activeTab?.error && (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <AlertCircle className="h-8 w-8 text-red-400" />
-              <p className="text-xs text-zinc-300 max-w-md">{activeTab.error}</p>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 max-w-md leading-relaxed">
+                {activeTab.error}
+              </p>
             </div>
           )}
 
@@ -1947,7 +1970,7 @@ export function DocumentReader({
             !activeTab?.error &&
             activeTab?.docKind === "pdf" &&
             activeTab.pdfDoc && (
-              <div className="flex flex-col items-center gap-4 py-4 px-2 sm:px-6 pb-24">
+              <div className="flex flex-col items-center gap-5 py-5 px-2 sm:px-6 pb-28">
                 {activeTab.pdfPageDims.map((dim, idx) => {
                   const pageNum = idx + 1;
                   const scale = pdfFitScale * activeTab.zoomMultiplier;
@@ -1983,7 +2006,7 @@ export function DocumentReader({
             !activeTab?.error &&
             activeTab?.docKind === "docx" &&
             activeTab.docxMode === "pages" && (
-              <div className="w-full flex justify-center pb-24 overflow-x-auto">
+              <div className="w-full flex justify-center pb-28 overflow-x-auto">
                 <div
                   ref={docxContainerRef}
                   className="bacaberkas-docx-pages origin-top transition-transform duration-150"
@@ -1994,44 +2017,44 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* DOCX: Mode Baca Ringkas (Isolated CSS + DOMPurify) */}
+          {/* DOCX: Mode Baca Ringkas (Editorial Card + Isolated CSS + DOMPurify) */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "docx" &&
             activeTab.docxMode === "compact" && (
-              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
+              <div className="w-full max-w-3xl mx-auto min-h-full px-6 py-8 sm:px-14 sm:py-12 pb-28 bg-white dark:bg-[#141416] text-zinc-900 dark:text-zinc-100 border-x sm:border border-zinc-200/80 dark:border-zinc-800/80 sm:my-6 sm:rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.04)] break-words overflow-x-hidden">
                 <div
                   className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
-                  style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
+                  style={{ fontSize: `${15.5 * activeTab.zoomMultiplier}px` }}
                   dangerouslySetInnerHTML={{ __html: activeTab.docxHtml }}
                 />
               </div>
             )}
 
-          {/* PPTX: 16:9 Slide Cards with explicit numbering */}
+          {/* PPTX: 16:9 Slide Deck Cards */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "pptx" && (
-              <div className="w-full max-w-4xl mx-auto flex flex-col gap-5 py-6 px-3 sm:px-6 pb-24">
+              <div className="w-full max-w-4xl mx-auto flex flex-col gap-6 py-6 px-3 sm:px-6 pb-28">
                 {activeTab.pptxSlides.map((slide) => (
                   <div
                     key={slide.index}
-                    className="rounded-lg border border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 overflow-hidden shadow-md"
+                    className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#141416] text-zinc-900 dark:text-zinc-100 overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.05)]"
                   >
-                    <div className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 px-4 py-2 flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    <div className="border-b border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-zinc-900/60 px-4 py-2 flex items-center justify-between text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       <span>Slide {slide.index}</span>
                       <span className="tabular-nums">16:9</span>
                     </div>
                     <div
-                      className="aspect-video p-5 sm:p-8 flex flex-col justify-between gap-4 overflow-y-auto"
-                      style={{ fontSize: `${14 * activeTab.zoomMultiplier}px` }}
+                      className="aspect-video p-6 sm:p-10 flex flex-col justify-between gap-4 overflow-y-auto"
+                      style={{ fontSize: `${14.5 * activeTab.zoomMultiplier}px` }}
                     >
                       <div className="space-y-3">
-                        <h3 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                        <h3 className="text-lg sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                           {highlightTextParts(slide.title, activeTab.searchQuery)}
                         </h3>
                         {slide.paragraphs.length > 0 && (
-                          <ul className="space-y-1.5 text-zinc-700 dark:text-zinc-300 list-disc pl-5">
+                          <ul className="space-y-2 text-zinc-700 dark:text-zinc-300 list-disc pl-5 leading-relaxed">
                             {slide.paragraphs.map((p, pIdx) => (
                               <li key={pIdx}>
                                 {highlightTextParts(p, activeTab.searchQuery)}
@@ -2046,7 +2069,7 @@ export function DocumentReader({
                           <img
                             src={slide.imageUrl}
                             alt={`Gambar slide ${slide.index}`}
-                            className="max-h-48 w-auto rounded border border-zinc-200 dark:border-zinc-800 object-contain"
+                            className="max-h-48 w-auto rounded-lg border border-zinc-200 dark:border-zinc-800 object-contain"
                           />
                         </div>
                       )}
@@ -2056,14 +2079,14 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* Markdown Full-Width Clean Sheet */}
+          {/* Markdown Editorial Sheet */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "markdown" && (
-              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
+              <div className="w-full max-w-3xl mx-auto min-h-full px-6 py-8 sm:px-14 sm:py-12 pb-28 bg-white dark:bg-[#141416] text-zinc-900 dark:text-zinc-100 border-x sm:border border-zinc-200/80 dark:border-zinc-800/80 sm:my-6 sm:rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.04)] break-words overflow-x-hidden">
                 <div
                   className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
-                  style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
+                  style={{ fontSize: `${15.5 * activeTab.zoomMultiplier}px` }}
                 >
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {activeTab.plainText}
@@ -2072,24 +2095,24 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* HTML Sanitized Clean Sheet */}
+          {/* HTML Sanitized Editorial Sheet */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "html" && (
-              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
+              <div className="w-full max-w-3xl mx-auto min-h-full px-6 py-8 sm:px-14 sm:py-12 pb-28 bg-white dark:bg-[#141416] text-zinc-900 dark:text-zinc-100 border-x sm:border border-zinc-200/80 dark:border-zinc-800/80 sm:my-6 sm:rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.04)] break-words overflow-x-hidden">
                 <div
                   className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
-                  style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
+                  style={{ fontSize: `${15.5 * activeTab.zoomMultiplier}px` }}
                   dangerouslySetInnerHTML={{ __html: activeTab.sanitizedHtml }}
                 />
               </div>
             )}
 
-          {/* JSON Pretty-Printed Sheet */}
+          {/* JSON Pretty-Printed Card */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "json" && (
-              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg">
+              <div className="w-full max-w-4xl mx-auto min-h-full px-5 py-6 sm:px-10 sm:py-8 pb-28 bg-white dark:bg-[#141416] text-zinc-800 dark:text-zinc-100 border-x sm:border border-zinc-200/80 dark:border-zinc-800/80 sm:my-6 sm:rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
                 <pre
                   className="whitespace-pre-wrap break-words font-mono leading-relaxed"
                   style={{ fontSize: `${13.5 * activeTab.zoomMultiplier}px` }}
@@ -2099,40 +2122,40 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* Plain Text Full-Width Clean Sheet */}
+          {/* Plain Text Editorial Sheet */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "text" && (
-              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg">
+              <div className="w-full max-w-3xl mx-auto min-h-full px-6 py-8 sm:px-14 sm:py-12 pb-28 bg-white dark:bg-[#141416] text-zinc-800 dark:text-zinc-100 border-x sm:border border-zinc-200/80 dark:border-zinc-800/80 sm:my-6 sm:rounded-xl shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
                 <pre
                   className="whitespace-pre-wrap break-words font-sans leading-relaxed"
-                  style={{ fontSize: `${14.5 * activeTab.zoomMultiplier}px` }}
+                  style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
                 >
                   {highlightTextParts(activeTab.plainText, activeTab.searchQuery)}
                 </pre>
               </div>
             )}
 
-          {/* Spreadsheet Full-Screen Interactive Table + Bottom Sheet Tabs */}
+          {/* Spreadsheet Modern Data Grid + Bottom Sheet Tabs */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "spreadsheet" && (
-              <div className="w-full flex-1 flex flex-col bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 pb-20">
+              <div className="w-full flex-1 flex flex-col bg-white dark:bg-[#111113] text-zinc-900 dark:text-zinc-100 pb-20">
                 <div className="flex-1 overflow-auto">
                   {activeSheet && activeSheet.rows.length > 0 ? (
                     <table
                       className="w-full border-collapse text-left"
                       style={{ fontSize: `${13 * activeTab.zoomMultiplier}px` }}
                     >
-                      <thead className="sticky top-0 z-10 bg-zinc-100 dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700">
+                      <thead className="sticky top-0 z-10 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800">
                         <tr>
-                          <th className="px-3 py-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 border-r border-zinc-200 dark:border-zinc-700 w-10 text-center tabular-nums">
+                          <th className="px-3 py-2.5 text-[11px] font-medium text-zinc-400 border-r border-zinc-200/80 dark:border-zinc-800 w-11 text-center tabular-nums">
                             #
                           </th>
                           {activeSheet.rows[0].map((headerCell, cIdx) => (
                             <th
                               key={cIdx}
-                              className="px-3 py-2 font-semibold text-zinc-800 dark:text-zinc-100 border-r border-zinc-200 dark:border-zinc-700 whitespace-nowrap"
+                              className="px-3.5 py-2.5 font-semibold text-zinc-800 dark:text-zinc-100 border-r border-zinc-200/80 dark:border-zinc-800 whitespace-nowrap"
                             >
                               {highlightTextParts(
                                 headerCell || `Kolom ${cIdx + 1}`,
@@ -2142,13 +2165,13 @@ export function DocumentReader({
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
                         {activeSheet.rows.slice(1).map((row, rIdx) => (
                           <tr
                             key={rIdx}
-                            className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                            className="hover:bg-zinc-50/90 dark:hover:bg-zinc-800/40 transition-colors"
                           >
-                            <td className="px-3 py-1.5 text-[11px] text-zinc-400 border-r border-zinc-200 dark:border-zinc-800 text-center tabular-nums">
+                            <td className="px-3 py-2 text-[11px] text-zinc-400 border-r border-zinc-200/70 dark:border-zinc-800/80 text-center tabular-nums bg-zinc-50/40 dark:bg-zinc-900/20">
                               {rIdx + 1}
                             </td>
                             {activeSheet.rows[0].map((_, cIdx) => {
@@ -2156,7 +2179,7 @@ export function DocumentReader({
                               return (
                                 <td
                                   key={cIdx}
-                                  className="px-3 py-1.5 text-zinc-700 dark:text-zinc-300 border-r border-zinc-200 dark:border-zinc-800 whitespace-nowrap"
+                                  className="px-3.5 py-2 text-zinc-700 dark:text-zinc-300 border-r border-zinc-200/70 dark:border-zinc-800/80 whitespace-nowrap"
                                 >
                                   {highlightTextParts(
                                     cellVal,
@@ -2177,7 +2200,7 @@ export function DocumentReader({
                 </div>
 
                 {activeTab.sheets.length > 1 && (
-                  <div className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                  <div className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-900/90 backdrop-blur px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
                     {activeTab.sheets.map((s, idx) => (
                       <button
                         key={s.name}
@@ -2187,8 +2210,8 @@ export function DocumentReader({
                         }
                         className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                           idx === activeTab.activeSheetIdx
-                            ? "bg-rose-600 text-white"
-                            : "bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700"
+                            ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900"
+                            : "bg-zinc-200/70 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300/80 dark:hover:bg-zinc-700"
                         }`}
                       >
                         {s.name}
@@ -2199,17 +2222,17 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* Image Centered Full-Screen */}
+          {/* Image Centered Gallery */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "image" &&
             activeTab.imageUrl && (
-              <div className="flex-1 flex items-center justify-center p-2 sm:p-6 pb-24">
+              <div className="flex-1 flex items-center justify-center p-4 sm:p-8 pb-28">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeTab.imageUrl}
                   alt={activeTab.file.name}
-                  className="max-h-[calc(100dvh-64px)] w-auto object-contain transition-transform duration-150 select-none"
+                  className="max-h-[calc(100dvh-96px)] w-auto rounded-lg shadow-[0_4px_24px_rgba(0,0,0,0.12)] object-contain transition-transform duration-150 select-none"
                   style={{
                     transform: `scale(${activeTab.zoomMultiplier}) rotate(${activeTab.rotation}deg)`,
                   }}
@@ -2219,10 +2242,10 @@ export function DocumentReader({
         </div>
       </div>
 
-      {/* Bottom Floating Control Capsule */}
+      {/* Frosted Floating Bottom Control Capsule */}
       {activeTab && !activeTab.loading && !activeTab.passwordRequired && (
         <div
-          className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 bg-zinc-900/95 backdrop-blur border border-zinc-700/80 rounded-full px-3.5 py-1.5 shadow-2xl flex items-center gap-2 text-zinc-100 transition-opacity duration-200 ${
+          className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-700/70 rounded-full px-3.5 py-1.5 shadow-[0_8px_30px_rgb(0,0,0,0.12)] flex items-center gap-1.5 text-zinc-800 dark:text-zinc-100 transition-opacity duration-200 ${
             uiVisible ? "opacity-100" : "opacity-0 pointer-events-none"
           }`}
         >
@@ -2232,9 +2255,9 @@ export function DocumentReader({
               {pageJumpEditing ? (
                 <form
                   onSubmit={handlePageJumpSubmit}
-                  className="flex items-center gap-1 text-xs tabular-nums"
+                  className="flex items-center gap-1 text-xs tabular-nums px-1"
                 >
-                  <span className="text-zinc-400">Hal</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">Hal</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -2244,9 +2267,11 @@ export function DocumentReader({
                       setPageJumpValue(e.target.value.replace(/[^0-9]/g, ""))
                     }
                     onBlur={handlePageJumpSubmit}
-                    className="w-10 rounded bg-zinc-800 border border-zinc-600 px-1 py-0.5 text-center text-xs text-white focus:outline-none focus:border-rose-500"
+                    className="w-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 px-1 py-0.5 text-center text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-rose-500"
                   />
-                  <span className="text-zinc-400">/ {activeTab.totalPages}</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    / {activeTab.totalPages}
+                  </span>
                 </form>
               ) : (
                 <button
@@ -2255,14 +2280,14 @@ export function DocumentReader({
                     setPageJumpValue(String(activeTab.currentPage));
                     setPageJumpEditing(true);
                   }}
-                  className="rounded-full px-2 py-0.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors duration-150 tabular-nums cursor-pointer whitespace-nowrap"
+                  className="rounded-full px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 tabular-nums cursor-pointer whitespace-nowrap"
                   title="Ketuk untuk melompat ke halaman tertentu"
                 >
                   Hal {activeTab.currentPage} / {activeTab.totalPages}
                 </button>
               )}
 
-              <div className="w-px h-4 bg-zinc-700" />
+              <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700" />
             </>
           )}
 
@@ -2277,7 +2302,7 @@ export function DocumentReader({
                 ),
               })
             }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Perkecil"
             title="Perkecil (-)"
           >
@@ -2287,7 +2312,7 @@ export function DocumentReader({
           <button
             type="button"
             onClick={() => updateTab(activeTab.id, { zoomMultiplier: 1 })}
-            className="rounded-full px-2 py-0.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors duration-150 tabular-nums cursor-pointer whitespace-nowrap"
+            className="rounded-full px-2 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 tabular-nums cursor-pointer whitespace-nowrap"
             title="Ketuk untuk reset ke Pas Lebar (100%)"
           >
             {Math.round(activeTab.zoomMultiplier * 100)}%
@@ -2303,7 +2328,7 @@ export function DocumentReader({
                 ),
               })
             }
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Perbesar"
             title="Perbesar (+)"
           >
@@ -2313,7 +2338,7 @@ export function DocumentReader({
           {/* Rotate 90 deg (PDF & Image) */}
           {(activeTab.docKind === "pdf" || activeTab.docKind === "image") && (
             <>
-              <div className="w-px h-4 bg-zinc-700" />
+              <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700" />
               <button
                 type="button"
                 onClick={() =>
@@ -2321,7 +2346,7 @@ export function DocumentReader({
                     rotation: (activeTab.rotation + 90) % 360,
                   })
                 }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white transition-colors duration-150 cursor-pointer"
                 aria-label="Putar 90 derajat"
                 title="Putar 90°"
               >

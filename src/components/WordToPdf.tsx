@@ -6,6 +6,7 @@ import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { stripExtension } from "@/lib/file-utils";
 import { downloadPdfBytes, exportTextToPdf } from "@/lib/pdf-utils";
+import { sanitizeHtmlStrict } from "@/lib/sanitize";
 
 export function WordToPdf() {
   const [file, setFile] = useState<File | null>(null);
@@ -38,17 +39,13 @@ export function WordToPdf() {
     setFile(selected);
     setLoading(true);
     try {
-      const [mammoth, DOMPurifyMod] = await Promise.all([
-        import("mammoth"),
-        import("dompurify"),
-      ]);
-      const DOMPurify = DOMPurifyMod.default;
+      const mammoth = await import("mammoth");
       const buf = await selected.arrayBuffer();
       const [htmlRes, textRes] = await Promise.all([
         mammoth.convertToHtml({ arrayBuffer: buf }),
         mammoth.extractRawText({ arrayBuffer: buf }),
       ]);
-      setSafeHtml(DOMPurify.sanitize(htmlRes.value));
+      setSafeHtml(await sanitizeHtmlStrict(htmlRes.value));
       setPlainText(textRes.value);
     } catch (err) {
       console.error(err);

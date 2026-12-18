@@ -13,6 +13,7 @@ import {
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { formatFileSize, stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import { getPdfJs } from "@/lib/pdf-utils";
 
 export function OcrExtractor() {
@@ -197,16 +198,9 @@ export function OcrExtractor() {
 
   const handleDownloadTxt = () => {
     if (!file || !extractedText) return;
-    const blob = new Blob([extractedText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.rel = "noopener noreferrer";
-    a.download = `${stripExtension(file.name)}-ocr.txt`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(extractedText, `${stripExtension(file.name)}-ocr.txt`, {
+      extension: "txt",
+    });
   };
 
   return (

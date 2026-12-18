@@ -3,11 +3,12 @@
 import React, { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Download, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { stripExtension } from "@/lib/file-utils";
 import { downloadPdfBytes, exportTextToPdf } from "@/lib/pdf-utils";
+import { sanitizeHtmlStrict } from "@/lib/sanitize";
 
 type SourceMode = "markdown" | "html";
 
@@ -19,14 +20,15 @@ export function HtmlMdToPdf() {
   );
   const [sanitizedHtml, setSanitizedHtml] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (mode !== "html") return;
     let cancelled = false;
-    import("dompurify").then(({ default: DOMPurify }) => {
+    sanitizeHtmlStrict(rawCode).then((clean) => {
       if (!cancelled) {
-        setSanitizedHtml(DOMPurify.sanitize(rawCode));
+        setSanitizedHtml(clean);
       }
     });
     return () => {
@@ -37,6 +39,7 @@ export function HtmlMdToPdf() {
   const handleSelectFile = async (files: File[]) => {
     const selected = files[0];
     setFile(selected);
+    setError(null);
     setSuccessMsg(null);
     const ext = selected.name.toLowerCase().split(".").pop() ?? "";
     setMode(ext === "html" || ext === "htm" ? "html" : "markdown");
@@ -47,13 +50,13 @@ export function HtmlMdToPdf() {
   const handleExport = async () => {
     if (!rawCode.trim()) return;
     setExporting(true);
+    setError(null);
     setSuccessMsg(null);
     try {
       const title = file ? stripExtension(file.name) : "dokumen-teks";
       let textForPdf = rawCode;
       if (mode === "html") {
-        const DOMPurify = (await import("dompurify")).default;
-        const clean = DOMPurify.sanitize(rawCode);
+        const clean = await sanitizeHtmlStrict(rawCode);
         const div = document.createElement("div");
         div.innerHTML = clean;
         textForPdf = div.textContent || div.innerText || rawCode;
@@ -61,6 +64,13 @@ export function HtmlMdToPdf() {
       const bytes = await exportTextToPdf(title, textForPdf);
       downloadPdfBytes(bytes, `${title}.pdf`);
       setSuccessMsg(`${title}.pdf berhasil dibuat.`);
+    } catch (err) {
+      console.error(err);
+      setError(
+        err instanceof Error
+          ? `Gagal mengekspor ke PDF: ${err.message}`
+          : "Gagal mengekspor ke PDF."
+      );
     } finally {
       setExporting(false);
     }
@@ -129,6 +139,13 @@ export function HtmlMdToPdf() {
             onChange={(e) => setRawCode(e.target.value)}
             className="w-full min-h-[340px] rounded-md border border-zinc-200 dark:border-zinc-800 bg-[#FAFAFA] dark:bg-[#09090B] p-3 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none"
           />
+
+          {error && (
+            <div className="rounded-md border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 p-2.5 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           {successMsg && (
             <div className="rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-2.5 text-xs text-zinc-700 dark:text-zinc-300 flex items-center gap-2">

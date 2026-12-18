@@ -5,12 +5,11 @@ import {
   AlertCircle,
   Check,
   Download,
-  FileText,
   Loader2,
 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { formatFileSize, stripExtension } from "@/lib/file-utils";
+import { stripExtension } from "@/lib/file-utils";
 import { downloadPdfBytes } from "@/lib/pdf-utils";
 import {
   addPageNumbersToPdf,

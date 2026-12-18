@@ -5,6 +5,7 @@ import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import {
   ENCRYPTED_PDF_MSG,
   getPdfJs,
@@ -125,7 +126,8 @@ export function PdfToExcel() {
         XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
       }
       const outName = `${stripExtension(file.name)}.xlsx`;
-      XLSX.writeFile(wb, outName);
+      const xlsxBuf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+      downloadFile(xlsxBuf, outName, { extension: "xlsx" });
       setSuccessMsg(`${outName} berhasil dibuat (${sheets.length} sheet).`);
     } catch (err) {
       console.error(err);

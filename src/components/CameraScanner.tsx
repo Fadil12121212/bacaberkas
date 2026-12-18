@@ -50,7 +50,9 @@ export function CameraScanner() {
     null
   );
   const pagesRef = useRef<ScannedPage[]>([]);
-  pagesRef.current = pages;
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {

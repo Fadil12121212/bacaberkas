@@ -26,7 +26,7 @@ export function ToolsMegaMenu({
 
   useEffect(() => {
     if (!open) {
-      setQuery("");
+      queueMicrotask(() => setQuery(""));
     }
   }, [open]);
 
@@ -136,8 +136,10 @@ export function MobileToolsDrawer({
       const timer = setTimeout(() => searchRef.current?.focus(), 60);
       return () => clearTimeout(timer);
     }
-    setQuery("");
-    setActiveCat("all");
+    queueMicrotask(() => {
+      setQuery("");
+      setActiveCat("all");
+    });
   }, [open]);
 
   const filteredTools = useMemo(() => {

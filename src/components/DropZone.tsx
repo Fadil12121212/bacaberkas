@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { AlertCircle, Upload } from "lucide-react";
+import { AlertCircle, AlertTriangle, Upload } from "lucide-react";
+import { validateFileSignature } from "@/lib/file-utils";
 
 interface DropZoneProps {
   onFilesSelected: (files: File[]) => void;
@@ -24,21 +25,47 @@ export function DropZone({
 }: DropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [emptyError, setEmptyError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [sizeWarning, setSizeWarning] = useState<string | null>(null);
 
-  const handleFiles = (fileList: FileList | null) => {
+  const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    setEmptyError(null);
+    setValidationError(null);
+    setSizeWarning(null);
+
     const raw = Array.from(fileList);
-    const nonEmpty = raw.filter((f) => f.size > 0);
-    if (nonEmpty.length === 0) {
-      setEmptyError("File kosong (0 byte) tidak dapat diproses.");
+    const validFiles: File[] = [];
+    const errors: string[] = [];
+    let largeWarn: string | null = null;
+
+    for (const f of raw) {
+      const check = await validateFileSignature(f);
+      if (check.ok) {
+        validFiles.push(f);
+        if (check.warning && !largeWarn) {
+          largeWarn = check.warning;
+        }
+      } else if (check.error) {
+        errors.push(check.error);
+      }
+    }
+
+    if (largeWarn) {
+      setSizeWarning(largeWarn);
+    }
+
+    if (validFiles.length === 0) {
+      setValidationError(
+        errors[0] || "Berkas tidak valid atau tidak dapat diproses."
+      );
       return;
     }
-    if (nonEmpty.length < raw.length) {
-      setEmptyError("Sebagian file kosong (0 byte) dilewati.");
+
+    if (errors.length > 0) {
+      setValidationError(errors[0]);
     }
-    onFilesSelected(multiple ? nonEmpty : [nonEmpty[0]]);
+
+    onFilesSelected(multiple ? validFiles : [validFiles[0]]);
   };
 
   return (
@@ -69,10 +96,10 @@ export function DropZone({
         onDrop={(e) => {
           e.preventDefault();
           setIsDragging(false);
-          handleFiles(e.dataTransfer.files);
+          void handleFiles(e.dataTransfer.files);
         }}
         className={`group flex flex-col items-center justify-center rounded-lg border border-dashed text-center cursor-pointer transition-colors duration-150 ${
-          compact ? "px-4 py-6" : "px-6 py-16 sm:py-24"
+          compact ? "min-h-[120px] px-4 py-6" : "min-h-[180px] px-6 py-16 sm:py-24"
         } ${
           isDragging
             ? "border-rose-500 bg-rose-50/50 dark:bg-rose-950/20"
@@ -86,7 +113,7 @@ export function DropZone({
           multiple={multiple}
           className="hidden"
           onChange={(e) => {
-            handleFiles(e.target.files);
+            void handleFiles(e.target.files);
             e.target.value = "";
           }}
         />
@@ -120,10 +147,20 @@ export function DropZone({
         )}
       </div>
 
-      {emptyError && (
-        <div className="rounded-md border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+      {validationError && (
+        <div
+          role="alert"
+          className="rounded-md border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+        >
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span>{emptyError}</span>
+          <span>{validationError}</span>
+        </div>
+      )}
+
+      {sizeWarning && (
+        <div className="rounded-md border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span>{sizeWarning}</span>
         </div>
       )}
     </div>

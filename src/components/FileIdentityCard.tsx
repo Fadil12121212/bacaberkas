@@ -112,9 +112,12 @@ export function FileIdentityCard({
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
-    setThumbUrl(null);
-    setDetectedPages(null);
-    setDimensions(null);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setThumbUrl(null);
+      setDetectedPages(null);
+      setDimensions(null);
+    });
 
     if (isPdf) {
       const loadPdfThumb = async () => {
@@ -148,7 +151,10 @@ export function FileIdentityCard({
       loadPdfThumb();
     } else if (isImage) {
       objectUrl = URL.createObjectURL(file);
-      setThumbUrl(objectUrl);
+      const imgUrl = objectUrl;
+      queueMicrotask(() => {
+        if (!cancelled) setThumbUrl(imgUrl);
+      });
       const img = new Image();
       img.onload = () => {
         if (!cancelled) {

@@ -18,6 +18,7 @@ import { AllToolsDirectory } from "./AllToolsDirectory";
 import { DocumentReader } from "./DocumentReader";
 import { ImageToPdf } from "./ImageToPdf";
 import { MobileToolsDrawer, ToolsMegaMenu } from "./ToolsMegaMenu";
+import { WorkspaceErrorBoundary } from "./WorkspaceErrorBoundary";
 import { ToolId } from "@/lib/tools-registry";
 
 type HeaderView = "all-tools" | "reader" | "image-to-pdf";
@@ -69,13 +70,10 @@ export function BacaBerkasApp() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setIsDark(document.documentElement.classList.contains("dark"));
-
     const winWithCap = window as Window & {
       Capacitor?: { isNativePlatform?: () => boolean };
     };
     const native = Boolean(winWithCap.Capacitor?.isNativePlatform?.());
-    setIsNativeApp(native);
 
     const checkStandalone = () => {
       const standalone =
@@ -83,7 +81,12 @@ export function BacaBerkasApp() {
         Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
       setIsStandalone(standalone);
     };
-    checkStandalone();
+
+    queueMicrotask(() => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+      setIsNativeApp(native);
+      checkStandalone();
+    });
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
@@ -399,11 +402,11 @@ export function BacaBerkasApp() {
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
-                className="inline-flex lg:hidden h-8 items-center gap-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 cursor-pointer"
-                aria-label="Jelajahi Alat"
+                className="inline-flex lg:hidden h-10 items-center gap-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 cursor-pointer"
+                aria-label="Buka daftar semua alat"
               >
                 <LayoutGrid className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-                <span>Jelajahi Alat</span>
+                <span>Menu Alat</span>
               </button>
 
               {!isNativeApp && !isStandalone && (
@@ -412,7 +415,7 @@ export function BacaBerkasApp() {
                   onClick={handleInstallPwa}
                   aria-label="Download aplikasi ke perangkat"
                   title="Download aplikasi ke perangkat"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
                   <span>Download</span>
@@ -422,7 +425,7 @@ export function BacaBerkasApp() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
                 aria-label={isDark ? "Mode Terang" : "Mode Gelap"}
                 title={isDark ? "Mode Terang" : "Mode Gelap"}
               >
@@ -436,7 +439,7 @@ export function BacaBerkasApp() {
               <button
                 type="button"
                 onClick={() => setAboutOpen(true)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
+                className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors duration-150 cursor-pointer"
                 aria-label="Tentang BacaBerkas"
                 title="Tentang BacaBerkas"
               >
@@ -492,23 +495,44 @@ export function BacaBerkasApp() {
         }
       >
         {activeView === "all-tools" && (
-          <AllToolsDirectory
-            selectedToolId={selectedToolId}
-            onSelectTool={setSelectedToolId}
-          />
+          <WorkspaceErrorBoundary
+            key={selectedToolId ?? "dir"}
+            onReset={() => setSelectedToolId(null)}
+          >
+            <AllToolsDirectory
+              selectedToolId={selectedToolId}
+              onSelectTool={setSelectedToolId}
+            />
+          </WorkspaceErrorBoundary>
         )}
         <div className={activeView === "reader" ? "block" : "hidden"}>
-          <DocumentReader
-            incomingFile={incomingFile}
-            onIncomingFileHandled={() => setIncomingFile(null)}
-            onTabsChange={(count) => setReaderHasTabs(count > 0)}
-            onBackToHome={() => {
+          <WorkspaceErrorBoundary
+            onReset={() => {
               setActiveView("all-tools");
               setSelectedToolId(null);
             }}
-          />
+          >
+            <DocumentReader
+              incomingFile={incomingFile}
+              onIncomingFileHandled={() => setIncomingFile(null)}
+              onTabsChange={(count) => setReaderHasTabs(count > 0)}
+              onBackToHome={() => {
+                setActiveView("all-tools");
+                setSelectedToolId(null);
+              }}
+            />
+          </WorkspaceErrorBoundary>
         </div>
-        {activeView === "image-to-pdf" && <ImageToPdf />}
+        {activeView === "image-to-pdf" && (
+          <WorkspaceErrorBoundary
+            onReset={() => {
+              setActiveView("all-tools");
+              setSelectedToolId(null);
+            }}
+          >
+            <ImageToPdf />
+          </WorkspaceErrorBoundary>
+        )}
       </main>
 
       {/* Android APK Download Toast (8 seconds) */}

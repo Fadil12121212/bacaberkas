@@ -12,6 +12,7 @@ import {
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { formatFileSize, stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import {
   ENCRYPTED_PDF_MSG,
   getPdfJs,
@@ -144,16 +145,8 @@ export function PdfToWord() {
       });
 
       const blob = await Packer.toBlob(doc);
-      const url = URL.createObjectURL(blob);
       const outName = `${stripExtension(file.name)}.docx`;
-      const a = document.createElement("a");
-      a.href = url;
-      a.rel = "noopener noreferrer";
-      a.download = outName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile(blob, outName, { extension: "docx" });
       setSuccessMsg(`${outName} berhasil dibuat.`);
     } catch (err) {
       console.error(err);

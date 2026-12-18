@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import {
   AlertCircle,
   Download,
-  FileText,
   Loader2,
 } from "lucide-react";
 import { DropZone } from "./DropZone";

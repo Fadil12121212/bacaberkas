@@ -7,7 +7,6 @@ import {
   ArrowUp,
   Check,
   Download,
-  FileText,
   GripVertical,
   Loader2,
   Trash2,

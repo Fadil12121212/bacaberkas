@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
+import { downloadFile } from "./download";
 
 export const ENCRYPTED_PDF_MSG =
   "File PDF ini dilindungi kata sandi dan tidak dapat dimodifikasi langsung.";
@@ -46,19 +47,7 @@ export async function getPdfJs() {
 }
 
 export function downloadPdfBytes(bytes: Uint8Array, filename: string) {
-  const copy = new Uint8Array(bytes);
-  const blob = new Blob([copy.buffer], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.rel = "noopener noreferrer";
-  a.download = filename.toLowerCase().endsWith(".pdf")
-    ? filename
-    : `${filename}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(bytes, filename, { extension: "pdf" });
 }
 
 async function fileToPngBytes(file: File): Promise<Uint8Array> {

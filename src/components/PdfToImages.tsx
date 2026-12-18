@@ -4,13 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Download,
-  FileText,
   Loader2,
   Package,
 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { formatFileSize, stripExtension } from "@/lib/file-utils";
+import { stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import { getPdfJs, parsePageRanges } from "@/lib/pdf-utils";
 
 interface RenderedPageImage {
@@ -25,15 +25,7 @@ type ScalePreset = 1.5 | 2.5;
 type PageMode = "all" | "custom";
 
 function triggerBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.rel = "noopener noreferrer";
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(blob, filename);
 }
 
 export function PdfToImages() {
@@ -51,7 +43,9 @@ export function PdfToImages() {
   const [error, setError] = useState<string | null>(null);
 
   const resultsRef = useRef<RenderedPageImage[]>([]);
-  resultsRef.current = results;
+  useEffect(() => {
+    resultsRef.current = results;
+  }, [results]);
 
   const revokeResults = (list: RenderedPageImage[]) => {
     list.forEach((item) => URL.revokeObjectURL(item.url));

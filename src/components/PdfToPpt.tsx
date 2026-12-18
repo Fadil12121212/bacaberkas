@@ -5,6 +5,7 @@ import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import {
   ENCRYPTED_PDF_MSG,
   getPdfJs,
@@ -117,7 +118,8 @@ export function PdfToPpt() {
       }
 
       const outName = `${stripExtension(file.name)}.pptx`;
-      await pptx.writeFile({ fileName: outName });
+      const pptBlob = (await pptx.write({ outputType: "blob" })) as Blob;
+      downloadFile(pptBlob, outName, { extension: "pptx" });
       setSuccessMsg(`${outName} berhasil dibuat (${doc.numPages} slide).`);
     } catch (err) {
       console.error(err);

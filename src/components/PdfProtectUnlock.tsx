@@ -5,14 +5,13 @@ import {
   AlertCircle,
   Check,
   Download,
-  FileText,
   KeyRound,
   Loader2,
   Lock,
 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
-import { formatFileSize, stripExtension } from "@/lib/file-utils";
+import { stripExtension } from "@/lib/file-utils";
 import { downloadPdfBytes } from "@/lib/pdf-utils";
 import { protectPdf, unlockPdf } from "@/lib/pdf-security";
 

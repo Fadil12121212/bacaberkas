@@ -6,12 +6,15 @@ import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   Download,
   EyeOff,
   FileText,
+  LayoutTemplate,
   Loader2,
   Lock,
   Maximize2,
@@ -31,7 +34,9 @@ import {
   getFileExtension,
   stripExtension,
   SupportedDocKind,
+  validateFileSignature,
 } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import {
   downloadPdfBytes,
   exportTableToPdf,
@@ -45,6 +50,7 @@ import {
   recordToFile,
   saveRecentFile,
 } from "@/lib/history-db";
+import { sanitizeHtmlStrict } from "@/lib/sanitize";
 
 interface SheetData {
   name: string;
@@ -55,6 +61,15 @@ interface PdfPageDim {
   width: number;
   height: number;
 }
+
+interface PptxSlideData {
+  index: number;
+  title: string;
+  paragraphs: string[];
+  imageUrl?: string;
+}
+
+type DocxViewMode = "pages" | "compact";
 
 interface DocTab {
   id: string;
@@ -69,11 +84,15 @@ interface DocTab {
   currentPage: number;
   totalPages: number;
   pdfPageTexts: string[];
+  docxBuffer: ArrayBuffer | null;
   docxHtml: string;
+  docxMode: DocxViewMode;
+  sanitizedHtml: string;
   plainText: string;
   imageUrl: string | null;
   sheets: SheetData[];
   activeSheetIdx: number;
+  pptxSlides: PptxSlideData[];
   searchQuery: string;
   activeMatchIdx: number;
   passwordRequired?: boolean;
@@ -82,6 +101,9 @@ interface DocTab {
 }
 
 const MAX_TABS = 4;
+
+const ACCEPTED_READER_FORMATS =
+  ".pdf,.docx,.xlsx,.xls,.csv,.pptx,.md,.markdown,.txt,.json,.html,.htm,.jpg,.jpeg,.png,.webp";
 
 function getFormatBadge(docKind: SupportedDocKind, fileName: string): string {
   switch (docKind) {
@@ -93,8 +115,14 @@ function getFormatBadge(docKind: SupportedDocKind, fileName: string): string {
       const ext = getFileExtension(fileName);
       return ext === "csv" ? "CSV" : "XLSX";
     }
+    case "pptx":
+      return "PPTX";
     case "markdown":
       return "MD";
+    case "json":
+      return "JSON";
+    case "html":
+      return "HTML";
     case "text":
       return "TXT";
     case "image":
@@ -113,7 +141,10 @@ function highlightTextParts(text: string, query: string): React.ReactNode {
 
   return parts.map((part, idx) =>
     idx % 2 === 1 ? (
-      <mark key={idx} className="search-hit bg-amber-300/80 text-zinc-950 rounded px-0.5">
+      <mark
+        key={idx}
+        className="search-hit bg-amber-300/85 text-zinc-950 rounded px-0.5"
+      >
         {part}
       </mark>
     ) : (
@@ -127,6 +158,12 @@ function cleanupTabResources(tab: DocTab) {
     URL.revokeObjectURL(tab.imageUrl);
     tab.imageUrl = null;
   }
+  for (const slide of tab.pptxSlides) {
+    if (slide.imageUrl) {
+      URL.revokeObjectURL(slide.imageUrl);
+      slide.imageUrl = undefined;
+    }
+  }
   if (tab.pdfDoc) {
     const maybeDestroy = (
       tab.pdfDoc as unknown as { destroy?: () => Promise<void> }
@@ -138,9 +175,12 @@ function cleanupTabResources(tab: DocTab) {
   }
   tab.pdfPageTexts = [];
   tab.pdfPageDims = [];
+  tab.docxBuffer = null;
   tab.docxHtml = "";
+  tab.sanitizedHtml = "";
   tab.plainText = "";
   tab.sheets = [];
+  tab.pptxSlides = [];
 }
 
 interface PdfPageCanvasProps {
@@ -265,6 +305,92 @@ const PdfPageCanvas = React.memo(function PdfPageCanvas({
   );
 });
 
+async function parsePptxForReader(buffer: ArrayBuffer): Promise<{
+  slides: PptxSlideData[];
+  plainText: string;
+}> {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(buffer);
+  const slidePaths = Object.keys(zip.files)
+    .filter((p) => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml/i)?.[1] ?? "0", 10);
+      const nb = parseInt(b.match(/slide(\d+)\.xml/i)?.[1] ?? "0", 10);
+      return na - nb;
+    });
+
+  if (slidePaths.length === 0) {
+    throw new Error("Tidak ditemukan slide di dalam berkas .pptx ini.");
+  }
+
+  const parser = new DOMParser();
+  const slides: PptxSlideData[] = [];
+  const allTexts: string[] = [];
+
+  for (let i = 0; i < slidePaths.length; i++) {
+    const slidePath = slidePaths[i];
+    const xmlStr = await zip.files[slidePath].async("string");
+    const doc = parser.parseFromString(xmlStr, "application/xml");
+
+    const paraNodes = Array.from(doc.getElementsByTagName("a:p"));
+    const lines: string[] = [];
+    for (const pNode of paraNodes) {
+      const tNodes = Array.from(pNode.getElementsByTagName("a:t"));
+      const joined = tNodes
+        .map((t) => t.textContent ?? "")
+        .join("")
+        .trim();
+      if (joined) lines.push(joined);
+    }
+
+    let imageUrl: string | undefined;
+    const relsPath = slidePath.replace(
+      /ppt\/slides\/(slide\d+\.xml)/i,
+      "ppt/slides/_rels/$1.rels"
+    );
+    if (zip.files[relsPath]) {
+      const relsStr = await zip.files[relsPath].async("string");
+      const relsDoc = parser.parseFromString(relsStr, "application/xml");
+      const rels = Array.from(relsDoc.getElementsByTagName("Relationship"));
+      for (const rel of rels) {
+        const target = rel.getAttribute("Target") ?? "";
+        if (/\.(png|jpe?g|webp)$/i.test(target)) {
+          const mediaPath = target.startsWith("../")
+            ? `ppt/${target.slice(3)}`
+            : target;
+          const mediaFile = zip.files[mediaPath];
+          if (mediaFile) {
+            const imgBytes = await mediaFile.async("uint8array");
+            const ext = getFileExtension(mediaPath);
+            const mime =
+              ext === "png"
+                ? "image/png"
+                : ext === "webp"
+                  ? "image/webp"
+                  : "image/jpeg";
+            imageUrl = URL.createObjectURL(
+              new Blob([new Uint8Array(imgBytes)], { type: mime })
+            );
+            break;
+          }
+        }
+      }
+    }
+
+    const title = lines[0] ?? `Slide ${i + 1}`;
+    const body = lines.slice(1);
+    slides.push({
+      index: i + 1,
+      title,
+      paragraphs: body,
+      imageUrl,
+    });
+    allTexts.push([title, ...body].join("\n"));
+  }
+
+  return { slides, plainText: allTexts.join("\n\n") };
+}
+
 interface DocumentReaderProps {
   incomingFile?: File | null;
   onIncomingFileHandled?: () => void;
@@ -282,17 +408,26 @@ export function DocumentReader({
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [recentFiles, setRecentFiles] = useState<RecentFileRecord[]>([]);
   const [privateMode, setPrivateMode] = useState(false);
-  const [passwordInputs, setPasswordInputs] = useState<Record<string, string>>({});
+  const [passwordInputs, setPasswordInputs] = useState<Record<string, string>>(
+    {}
+  );
 
   const passwordCallbacksRef = useRef<Map<string, (pwd: string) => void>>(
     new Map()
   );
+  const activeTabLoadTokenRef = useRef<Map<string, number>>(new Map());
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [uiVisible, setUiVisible] = useState(true);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [copiedText, setCopiedText] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{
+    type: "error" | "info";
+    text: string;
+  } | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(800);
+  const [docxNaturalWidth, setDocxNaturalWidth] = useState<number>(794);
   const [renderedPages, setRenderedPages] = useState<Set<number>>(
     () => new Set([1, 2, 3])
   );
@@ -302,14 +437,16 @@ export function DocumentReader({
   const viewerRootRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pinchTargetRef = useRef<HTMLDivElement | null>(null);
+  const docxContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const addInputRef = useRef<HTMLInputElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const visiblePageRatiosRef = useRef<Map<number, number>>(new Map());
   const tabsRef = useRef<DocTab[]>([]);
-  tabsRef.current = tabs;
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
 
-  // Pinch-to-zoom & Tap-to-toggle refs
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchScaleRef = useRef<number>(1);
   const pinchRafRef = useRef<number | null>(null);
@@ -333,8 +470,14 @@ export function DocumentReader({
   }, []);
 
   useEffect(() => {
-    refreshHistory();
-  }, [refreshHistory]);
+    let cancelled = false;
+    getRecentFiles().then((items) => {
+      if (!cancelled) setRecentFiles(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const updateTab = useCallback((id: string, patch: Partial<DocTab>) => {
     setTabs((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -349,12 +492,13 @@ export function DocumentReader({
   }, []);
 
   useEffect(() => {
+    const tokenMap = activeTabLoadTokenRef.current;
     return () => {
       tabsRef.current.forEach(cleanupTabResources);
+      tokenMap.clear();
     };
   }, []);
 
-  // Measure viewer scroll container width for Fit-to-Width
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -372,24 +516,35 @@ export function DocumentReader({
   const openFileInTab = useCallback(
     async (selected: File, saveToHistory = true) => {
       if (tabsRef.current.length >= MAX_TABS) {
+        setActionFeedback({
+          type: "info",
+          text: `Maksimal ${MAX_TABS} tab dokumen dapat dibuka bersamaan. Tutup salah satu tab terlebih dahulu.`,
+        });
         return;
       }
 
+      setActionFeedback(null);
       const id = `${selected.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const loadToken = Date.now() + Math.random();
+      activeTabLoadTokenRef.current.set(id, loadToken);
+
       const ext = getFileExtension(selected.name);
+      const sigCheck = await validateFileSignature(selected);
       const kind = detectDocumentKind(selected);
 
-      const unsupportedMessage =
-        ext === "doc"
-          ? "Format .doc lawas belum didukung. Simpan ulang file ke format .docx terlebih dahulu."
-          : `Format "${selected.name}" tidak didukung. Gunakan PDF, DOCX, XLSX, CSV, MD, TXT, JPG, PNG, atau WEBP.`;
+      let initialError: string | null = null;
+      if (!sigCheck.ok) {
+        initialError = sigCheck.error ?? "Berkas tidak valid.";
+      } else if (kind === "unsupported") {
+        initialError = `Format "${selected.name}" tidak didukung. Gunakan PDF, DOCX, XLSX, CSV, PPTX, MD, TXT, JSON, HTML, atau gambar.`;
+      }
 
       const initialTab: DocTab = {
         id,
         file: selected,
         docKind: kind,
-        loading: kind !== "unsupported",
-        error: kind === "unsupported" ? unsupportedMessage : null,
+        loading: !initialError,
+        error: initialError,
         zoomMultiplier: 1,
         rotation: 0,
         pdfDoc: null,
@@ -397,16 +552,20 @@ export function DocumentReader({
         currentPage: 1,
         totalPages: 0,
         pdfPageTexts: [],
+        docxBuffer: null,
         docxHtml: "",
+        docxMode: "pages",
+        sanitizedHtml: "",
         plainText: "",
         imageUrl: null,
         sheets: [],
         activeSheetIdx: 0,
+        pptxSlides: [],
         searchQuery: "",
         activeMatchIdx: 0,
         passwordRequired: false,
         passwordError: null,
-        notice: null,
+        notice: sigCheck.warning ?? null,
       };
 
       setTabs((prev) => [...prev, initialTab]);
@@ -414,7 +573,7 @@ export function DocumentReader({
       setUiVisible(true);
       setRenderedPages(new Set([1, 2, 3]));
 
-      if (kind === "unsupported") return;
+      if (initialError) return;
 
       if (saveToHistory && !privateMode) {
         saveRecentFile(selected).then((res) => {
@@ -429,10 +588,14 @@ export function DocumentReader({
         });
       }
 
+      const isStale = () => activeTabLoadTokenRef.current.get(id) !== loadToken;
+
       try {
         if (kind === "pdf") {
           const pdfjs = await getPdfJs();
           const buffer = await selected.arrayBuffer();
+          if (isStale()) return;
+
           const loadingTask = pdfjs.getDocument({
             data: new Uint8Array(buffer),
           });
@@ -440,6 +603,7 @@ export function DocumentReader({
             updatePassword: (password: string) => void,
             reason: number
           ) => {
+            if (isStale()) return;
             passwordCallbacksRef.current.set(id, updatePassword);
             updateTab(id, {
               loading: false,
@@ -452,8 +616,16 @@ export function DocumentReader({
           };
           const doc = await loadingTask.promise;
           passwordCallbacksRef.current.delete(id);
+          if (isStale()) {
+            const maybeDestroy = (
+              doc as unknown as { destroy?: () => Promise<void> }
+            ).destroy;
+            if (typeof maybeDestroy === "function") {
+              maybeDestroy.call(doc).catch(() => undefined);
+            }
+            return;
+          }
 
-          // Collect base dimensions for every page so continuous scroll heights are exact
           const dims: PdfPageDim[] = [];
           const texts: string[] = [];
           for (let p = 1; p <= doc.numPages; p++) {
@@ -467,6 +639,8 @@ export function DocumentReader({
             texts.push(pageStr);
           }
 
+          if (isStale()) return;
+
           updateTab(id, {
             pdfDoc: doc,
             pdfPageDims: dims,
@@ -478,18 +652,21 @@ export function DocumentReader({
             passwordError: null,
           });
         } else if (kind === "docx") {
-          const [mammoth, DOMPurifyModule] = await Promise.all([
+          const [mammoth, buffer] = await Promise.all([
             import("mammoth"),
-            import("dompurify"),
+            selected.arrayBuffer(),
           ]);
-          const DOMPurify = DOMPurifyModule.default;
-          const buffer = await selected.arrayBuffer();
+          if (isStale()) return;
+
           const [htmlRes, textRes] = await Promise.all([
-            mammoth.convertToHtml({ arrayBuffer: buffer }),
-            mammoth.extractRawText({ arrayBuffer: buffer }),
+            mammoth.convertToHtml({ arrayBuffer: buffer.slice(0) }),
+            mammoth.extractRawText({ arrayBuffer: buffer.slice(0) }),
           ]);
-          const safeHtml = DOMPurify.sanitize(htmlRes.value);
+          const safeHtml = await sanitizeHtmlStrict(htmlRes.value);
+          if (isStale()) return;
+
           updateTab(id, {
+            docxBuffer: buffer,
             docxHtml: safeHtml,
             plainText: textRes.value,
             loading: false,
@@ -497,6 +674,8 @@ export function DocumentReader({
         } else if (kind === "spreadsheet") {
           const XLSX = await import("xlsx");
           const buffer = await selected.arrayBuffer();
+          if (isStale()) return;
+
           const workbook = XLSX.read(buffer, { type: "array" });
           const parsedSheets: SheetData[] = workbook.SheetNames.map((name) => {
             const ws = workbook.Sheets[name];
@@ -518,14 +697,63 @@ export function DocumentReader({
             activeSheetIdx: 0,
             loading: false,
           });
+        } else if (kind === "pptx") {
+          const buffer = await selected.arrayBuffer();
+          if (isStale()) return;
+          const parsed = await parsePptxForReader(buffer);
+          if (isStale()) {
+            parsed.slides.forEach((s) => {
+              if (s.imageUrl) URL.revokeObjectURL(s.imageUrl);
+            });
+            return;
+          }
+          updateTab(id, {
+            pptxSlides: parsed.slides,
+            plainText: parsed.plainText,
+            loading: false,
+          });
+        } else if (kind === "json") {
+          const raw = await selected.text();
+          if (isStale()) return;
+          let formatted = raw;
+          let noticeMsg: string | null = null;
+          try {
+            formatted = JSON.stringify(JSON.parse(raw), null, 2);
+          } catch {
+            noticeMsg = "Format JSON tidak sepenuhnya valid; menampilkan teks mentah.";
+          }
+          updateTab(id, {
+            plainText: formatted,
+            notice: noticeMsg,
+            loading: false,
+          });
+        } else if (kind === "html") {
+          const raw = await selected.text();
+          if (isStale()) return;
+          const clean = await sanitizeHtmlStrict(raw);
+          if (isStale()) return;
+          const tmp = document.createElement("div");
+          tmp.innerHTML = clean;
+          const extractedText = tmp.textContent || tmp.innerText || raw;
+          updateTab(id, {
+            sanitizedHtml: clean,
+            plainText: extractedText,
+            loading: false,
+          });
         } else if (kind === "markdown" || kind === "text") {
           const text = await selected.text();
+          if (isStale()) return;
           updateTab(id, { plainText: text, loading: false });
         } else if (kind === "image") {
           const url = URL.createObjectURL(selected);
+          if (isStale()) {
+            URL.revokeObjectURL(url);
+            return;
+          }
           updateTab(id, { imageUrl: url, loading: false });
         }
       } catch (err) {
+        if (isStale()) return;
         console.error(err);
         passwordCallbacksRef.current.delete(id);
         const isLegacyXls =
@@ -548,13 +776,91 @@ export function DocumentReader({
 
   useEffect(() => {
     if (!incomingFile) return;
-    openFileInTab(incomingFile);
-    onIncomingFileHandled?.();
+    queueMicrotask(() => {
+      openFileInTab(incomingFile);
+      onIncomingFileHandled?.();
+    });
   }, [incomingFile, onIncomingFileHandled, openFileInTab]);
+
+  const activeDocId = activeTab?.id;
+  const activeDocKind = activeTab?.docKind;
+  const activeDocxMode = activeTab?.docxMode;
+  const activeDocxBuffer = activeTab?.docxBuffer;
+  const activeDocLoading = activeTab?.loading;
+  const activeDocError = activeTab?.error;
+
+  // Render DOCX with docx-preview in "pages" mode
+  useEffect(() => {
+    const container = docxContainerRef.current;
+    if (
+      !container ||
+      !activeDocId ||
+      activeDocKind !== "docx" ||
+      activeDocxMode !== "pages" ||
+      !activeDocxBuffer ||
+      activeDocLoading ||
+      activeDocError
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    container.innerHTML = "";
+
+    const renderDocx = async () => {
+      try {
+        const { renderAsync } = await import("docx-preview");
+        if (cancelled) return;
+        await renderAsync(activeDocxBuffer, container, undefined, {
+          className: "docx",
+          inWrapper: true,
+          ignoreWidth: false,
+          ignoreHeight: false,
+          ignoreFonts: false,
+          breakPages: true,
+          experimental: true,
+          useBase64URL: true,
+        });
+        if (cancelled) return;
+
+        // Measure first rendered page width so mobile Fit-to-Width works cleanly
+        const firstSection = container.querySelector("section.docx") as HTMLElement | null;
+        if (firstSection && firstSection.offsetWidth > 0) {
+          setDocxNaturalWidth(firstSection.offsetWidth);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          // Fallback cleanly to compact readable HTML mode if docx-preview fails on an edge-case file
+          updateTab(activeDocId, {
+            docxMode: "compact",
+            notice:
+              "Tata letak halaman A4 tidak tersedia untuk berkas ini; dialihkan ke Mode Baca Ringkas.",
+          });
+        }
+      }
+    };
+
+    renderDocx();
+
+    return () => {
+      cancelled = true;
+      container.innerHTML = "";
+    };
+  }, [
+    activeDocId,
+    activeDocKind,
+    activeDocxMode,
+    activeDocxBuffer,
+    activeDocLoading,
+    activeDocError,
+    updateTab,
+  ]);
 
   const closeTab = useCallback(
     (id: string) => {
       passwordCallbacksRef.current.delete(id);
+      activeTabLoadTokenRef.current.delete(id);
       setTabs((prev) => {
         const idx = prev.findIndex((t) => t.id === id);
         if (idx === -1) return prev;
@@ -594,16 +900,20 @@ export function DocumentReader({
     [activeTab, updateTab]
   );
 
-  // IntersectionObserver for lazy PDF page rendering + automatic currentPage sync
+  const activePdfDoc = activeTab?.pdfDoc;
+  const activeTotalPages = activeTab?.totalPages ?? 0;
+  const activeRotation = activeTab?.rotation ?? 0;
+  const activeZoomMult = activeTab?.zoomMultiplier ?? 1;
+
   useEffect(() => {
     const root = scrollContainerRef.current;
-    if (!root || !activeTab || activeTab.docKind !== "pdf" || !activeTab.pdfDoc) {
+    if (!root || !activeDocId || activeDocKind !== "pdf" || !activePdfDoc) {
       return;
     }
 
     visiblePageRatiosRef.current.clear();
-    const total = activeTab.totalPages;
-    const activeId = activeTab.id;
+    const total = activeTotalPages;
+    const activeId = activeDocId;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -620,7 +930,6 @@ export function DocumentReader({
 
         const visibleNums = Array.from(visiblePageRatiosRef.current.keys());
         if (visibleNums.length > 0) {
-          // Build render window: visible pages +/- 2 buffer pages
           const nextRender = new Set<number>();
           let bestPage = visibleNums[0];
           let bestRatio = -1;
@@ -659,11 +968,22 @@ export function DocumentReader({
     }
 
     return () => observer.disconnect();
-  }, [activeTab?.id, activeTab?.docKind, activeTab?.pdfDoc, activeTab?.totalPages, activeTab?.rotation, activeTab?.zoomMultiplier, containerWidth]);
+  }, [
+    activeDocId,
+    activeDocKind,
+    activePdfDoc,
+    activeTotalPages,
+    activeRotation,
+    activeZoomMult,
+    containerWidth,
+  ]);
 
-  // Fit-to-Width base scale for PDF
   const pdfFitScale = useMemo(() => {
-    if (!activeTab || activeTab.docKind !== "pdf" || activeTab.pdfPageDims.length === 0) {
+    if (
+      !activeTab ||
+      activeTab.docKind !== "pdf" ||
+      activeTab.pdfPageDims.length === 0
+    ) {
       return 1;
     }
     const first = activeTab.pdfPageDims[0];
@@ -674,9 +994,18 @@ export function DocumentReader({
     return Math.max(0.35, Math.min(2.5, availWidth / baseWidth));
   }, [activeTab, containerWidth]);
 
-  // Search matching logic
+  const docxFitScale = useMemo(() => {
+    const horizPad = containerWidth < 640 ? 16 : 48;
+    const availWidth = Math.max(260, containerWidth - horizPad);
+    return Math.min(1, availWidth / Math.max(320, docxNaturalWidth));
+  }, [containerWidth, docxNaturalWidth]);
+
   const pdfMatchingPages = useMemo(() => {
-    if (!activeTab || activeTab.docKind !== "pdf" || !activeTab.searchQuery.trim()) {
+    if (
+      !activeTab ||
+      activeTab.docKind !== "pdf" ||
+      !activeTab.searchQuery.trim()
+    ) {
       return [];
     }
     const q = activeTab.searchQuery.toLowerCase();
@@ -695,7 +1024,10 @@ export function DocumentReader({
     if (
       activeTab.docKind === "text" ||
       activeTab.docKind === "markdown" ||
-      activeTab.docKind === "docx"
+      activeTab.docKind === "docx" ||
+      activeTab.docKind === "json" ||
+      activeTab.docKind === "html" ||
+      activeTab.docKind === "pptx"
     ) {
       const hay = activeTab.plainText.toLowerCase();
       let count = 0;
@@ -736,7 +1068,8 @@ export function DocumentReader({
       if (activeTab.docKind === "pdf" && pdfMatchingPages[nextIdx]) {
         scrollToPdfPage(pdfMatchingPages[nextIdx]);
       } else if (scrollContainerRef.current) {
-        const marks = scrollContainerRef.current.querySelectorAll("mark.search-hit");
+        const marks =
+          scrollContainerRef.current.querySelectorAll("mark.search-hit");
         if (marks.length > 0) {
           const target = marks[nextIdx % marks.length];
           target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -746,7 +1079,6 @@ export function DocumentReader({
     [activeTab, pdfMatchingPages, scrollToPdfPage, totalSearchHits, updateTab]
   );
 
-  // Global keyboard shortcuts (Ctrl+F / Cmd+F, Esc, +/-, ArrowLeft/Right)
   useEffect(() => {
     if (!activeTab) return;
 
@@ -840,27 +1172,59 @@ export function DocumentReader({
     Boolean(activeTab) &&
     ((activeTab?.docKind === "text" ||
       activeTab?.docKind === "markdown" ||
-      activeTab?.docKind === "docx") &&
+      activeTab?.docKind === "docx" ||
+      activeTab?.docKind === "json" ||
+      activeTab?.docKind === "html" ||
+      activeTab?.docKind === "pptx") &&
       (activeTab?.plainText.trim().length ?? 0) > 0) ||
     (activeTab?.docKind === "spreadsheet" &&
       Boolean(activeSheet && activeSheet.rows.length > 0));
 
+  const copyableText = useMemo(() => {
+    if (!activeTab) return "";
+    if (activeTab.docKind === "pdf") {
+      return activeTab.pdfPageTexts.join("\n\n").trim();
+    }
+    if (activeTab.docKind === "spreadsheet" && activeSheet) {
+      return activeSheet.rows.map((r) => r.join("\t")).join("\n");
+    }
+    return activeTab.plainText.trim();
+  }, [activeTab, activeSheet]);
+
+  const handleCopyText = async () => {
+    if (!copyableText) return;
+    try {
+      await navigator.clipboard.writeText(copyableText);
+      setCopiedText(true);
+      setTimeout(() => setCopiedText(false), 1800);
+    } catch {
+      setActionFeedback({
+        type: "error",
+        text: "Gagal menyalin teks ke clipboard. Pastikan izin clipboard aktif.",
+      });
+    }
+  };
+
   const handleDownloadActiveFile = () => {
     if (!activeTab) return;
-    const url = URL.createObjectURL(activeTab.file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = activeTab.file.name;
-    a.rel = "noopener noreferrer";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setActionFeedback(null);
+    try {
+      downloadFile(activeTab.file, activeTab.file.name);
+    } catch (err) {
+      setActionFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengunduh berkas.",
+      });
+    }
   };
 
   const handleExportToPdf = async () => {
     if (!activeTab || !canExportPdf) return;
     setExportingPdf(true);
+    setActionFeedback(null);
     try {
       const baseName = stripExtension(activeTab.file.name);
       let bytes: Uint8Array;
@@ -876,8 +1240,12 @@ export function DocumentReader({
       downloadPdfBytes(bytes, `${baseName}.pdf`);
     } catch (err) {
       console.error(err);
-      updateTab(activeTab.id, {
-        error: "Gagal mengekspor dokumen ke PDF.",
+      setActionFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? `Gagal mengekspor PDF: ${err.message}`
+            : "Gagal mengekspor dokumen ke PDF.",
       });
     } finally {
       setExportingPdf(false);
@@ -946,7 +1314,10 @@ export function DocumentReader({
       if (activeTab && Math.abs(pinchScaleRef.current - 1) > 0.04) {
         const nextZoom = Math.max(
           0.5,
-          Math.min(3.0, +(activeTab.zoomMultiplier * pinchScaleRef.current).toFixed(2))
+          Math.min(
+            3.0,
+            +(activeTab.zoomMultiplier * pinchScaleRef.current).toFixed(2)
+          )
         );
         updateTab(activeTab.id, { zoomMultiplier: nextZoom });
       }
@@ -958,7 +1329,6 @@ export function DocumentReader({
     }
   };
 
-  // Tap-to-Toggle UI (single tap without drag, pinch, text selection, or interactive controls)
   const handleContentPointerDown = (e: React.PointerEvent) => {
     pointerDownRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
   };
@@ -978,7 +1348,9 @@ export function DocumentReader({
     const target = e.target as HTMLElement | null;
     if (
       target &&
-      target.closest("button, input, a, select, textarea, label, [role='button']")
+      target.closest(
+        "button, input, a, select, textarea, label, [role='button']"
+      )
     ) {
       return;
     }
@@ -993,14 +1365,31 @@ export function DocumentReader({
       <div className="space-y-4">
         <DropZone
           multiple
-          accept=".pdf,.docx,.xlsx,.xls,.csv,.md,.txt,.jpg,.jpeg,.png,.webp"
+          accept={ACCEPTED_READER_FORMATS}
           onFilesSelected={(files) => {
             files.slice(0, MAX_TABS).forEach((f) => openFileInTab(f));
           }}
           title="Tarik file ke sini, atau klik untuk memilih"
           subtitle="Buka hingga 4 berkas sekaligus dan berpindah antar-tab dengan cepat."
-          formatsText="PDF, DOCX, XLSX, CSV, MD, TXT, JPG, PNG, WEBP"
+          formatsText="PDF, DOCX, XLSX, CSV, PPTX, MD, TXT, JSON, HTML, JPG, PNG, WEBP"
         />
+
+        {actionFeedback && (
+          <div
+            role="alert"
+            className="rounded-md border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-center justify-between gap-2"
+          >
+            <span>{actionFeedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setActionFeedback(null)}
+              className="text-current cursor-pointer"
+              aria-label="Tutup pesan"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1015,7 +1404,7 @@ export function DocumentReader({
                 role="switch"
                 aria-checked={privateMode}
                 onClick={() => setPrivateMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer ${
                   privateMode
                     ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
                     : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
@@ -1056,7 +1445,7 @@ export function DocumentReader({
                   key={rec.id}
                   type="button"
                   onClick={() => openFileInTab(recordToFile(rec), true)}
-                  className="w-full flex items-center justify-between gap-3 py-2 px-1 text-left rounded-md hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition-colors duration-150 cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 py-2.5 px-1 text-left rounded-md hover:bg-zinc-50 dark:hover:bg-zinc-900/60 transition-colors duration-150 cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <FileText className="h-4 w-4 shrink-0 text-zinc-400" />
@@ -1086,7 +1475,7 @@ export function DocumentReader({
         ref={addInputRef}
         type="file"
         multiple
-        accept=".pdf,.docx,.xlsx,.xls,.csv,.md,.txt,.jpg,.jpeg,.png,.webp"
+        accept={ACCEPTED_READER_FORMATS}
         className="hidden"
         onChange={(e) => {
           const list = Array.from(e.target.files ?? []);
@@ -1095,20 +1484,20 @@ export function DocumentReader({
         }}
       />
 
-      {/* Top Floating Header */}
+      {/* Sticky Top Floating Header Toolbar */}
       <header
-        className={`min-h-12 bg-zinc-900/95 backdrop-blur border-b border-zinc-800 px-3 py-1.5 flex items-center justify-between gap-2 z-30 shrink-0 transition-opacity duration-200 ${
+        className={`sticky top-0 min-h-12 bg-zinc-900/95 backdrop-blur border-b border-zinc-800 px-3 py-1.5 flex items-center justify-between gap-2 z-30 shrink-0 transition-opacity duration-200 ${
           uiVisible || searchOpen
             ? "opacity-100"
             : "opacity-0 pointer-events-none"
         }`}
       >
-        {/* Left: Back button + Active filename + Format badge */}
+        {/* Left: Back button + Active filename & size + Format badge */}
         <div className="flex items-center gap-2 min-w-0 shrink">
           <button
             type="button"
             onClick={() => onBackToHome?.()}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-10 w-10 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Kembali ke beranda alat"
             title="Kembali ke Semua Alat"
           >
@@ -1117,12 +1506,17 @@ export function DocumentReader({
 
           {activeTab && (
             <div className="flex items-center gap-2 min-w-0">
-              <span
-                title={activeTab.file.name}
-                className="truncate font-medium text-xs sm:text-sm text-zinc-100 max-w-[130px] sm:max-w-[260px]"
-              >
-                {activeTab.file.name}
-              </span>
+              <div className="min-w-0">
+                <p
+                  title={activeTab.file.name}
+                  className="truncate font-medium text-xs sm:text-sm text-zinc-100 max-w-[120px] sm:max-w-[240px]"
+                >
+                  {activeTab.file.name}
+                </p>
+                <p className="text-[10px] text-zinc-400 tabular-nums leading-tight">
+                  {formatFileSize(activeTab.file.size)}
+                </p>
+              </div>
               <span className="shrink-0 rounded bg-zinc-800 border border-zinc-700 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-zinc-300">
                 {getFormatBadge(activeTab.docKind, activeTab.file.name)}
               </span>
@@ -1130,60 +1524,112 @@ export function DocumentReader({
           )}
         </div>
 
-        {/* Center: Compact pill switcher when 2-4 files are open */}
-        {tabs.length >= 2 && (
-          <div className="hidden md:flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[38vw] px-1">
-            {tabs.map((tab) => {
-              const isActive = tab.id === activeTab?.id;
-              return (
-                <div
-                  key={tab.id}
-                  onClick={() => {
-                    setActiveTabId(tab.id);
-                    setPageJumpEditing(false);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+        {/* Center: Multi-tab switcher or DOCX view mode toggle */}
+        <div className="hidden md:flex items-center gap-2 min-w-0">
+          {tabs.length >= 2 && (
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[32vw] px-1">
+              {tabs.map((tab) => {
+                const isActive = tab.id === activeTab?.id;
+                return (
+                  <div
+                    key={tab.id}
+                    onClick={() => {
                       setActiveTabId(tab.id);
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs cursor-pointer transition-colors duration-150 max-w-[150px] shrink-0 ${
-                    isActive
-                      ? "bg-rose-600 text-white font-medium"
-                      : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-800"
-                  }`}
-                >
-                  <span className="truncate">{tab.file.name}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeTab(tab.id);
+                      setPageJumpEditing(false);
                     }}
-                    className="rounded-full p-0.5 hover:bg-black/20 cursor-pointer"
-                    aria-label={`Tutup ${tab.file.name}`}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        setActiveTabId(tab.id);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs cursor-pointer transition-colors duration-150 max-w-[140px] shrink-0 ${
+                      isActive
+                        ? "bg-rose-600 text-white font-medium"
+                        : "bg-zinc-800/80 text-zinc-300 hover:bg-zinc-800"
+                    }`}
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    <span className="truncate">{tab.file.name}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(tab.id);
+                      }}
+                      className="rounded-full p-0.5 hover:bg-black/20 cursor-pointer"
+                      aria-label={`Tutup ${tab.file.name}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-        {/* Right: Search, Fullscreen, Download, Close */}
+          {activeTab?.docKind === "docx" && !activeTab.loading && !activeTab.error && (
+            <div className="inline-flex items-center rounded-md border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => updateTab(activeTab.id, { docxMode: "pages" })}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium transition-colors cursor-pointer ${
+                  activeTab.docxMode === "pages"
+                    ? "bg-zinc-800 text-white"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+                title="Mode Dokumen (Halaman A4)"
+              >
+                <LayoutTemplate className="h-3 w-3" />
+                <span>Halaman A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateTab(activeTab.id, { docxMode: "compact" })}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium transition-colors cursor-pointer ${
+                  activeTab.docxMode === "compact"
+                    ? "bg-zinc-800 text-white"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+                title="Mode Baca Ringkas (ramah layar HP)"
+              >
+                <FileText className="h-3 w-3" />
+                <span>Baca Ringkas</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Add, Copy, Export PDF, Search, Fullscreen, Download, Close */}
         <div className="flex items-center gap-1 shrink-0">
           {tabs.length < MAX_TABS && (
             <button
               type="button"
               onClick={() => addInputRef.current?.click()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
               aria-label="Tambah berkas"
               title="Buka berkas lain (maks. 4)"
             >
               <Plus className="h-4 w-4" />
+            </button>
+          )}
+
+          {copyableText && (
+            <button
+              type="button"
+              onClick={handleCopyText}
+              className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-md px-2 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              aria-label="Salin teks dokumen"
+              title="Salin Teks"
+            >
+              {copiedText ? (
+                <Check className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
+              <span className="hidden lg:inline">
+                {copiedText ? "Tersalin" : "Salin Teks"}
+              </span>
             </button>
           )}
 
@@ -1192,7 +1638,7 @@ export function DocumentReader({
               type="button"
               disabled={exportingPdf}
               onClick={handleExportToPdf}
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 px-2.5 text-xs font-medium text-white transition-colors duration-150 cursor-pointer disabled:opacity-60"
+              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 px-2.5 text-xs font-medium text-zinc-100 transition-colors duration-150 cursor-pointer disabled:opacity-60"
               title="Ekspor pratinjau ke PDF"
             >
               {exportingPdf ? (
@@ -1210,7 +1656,7 @@ export function DocumentReader({
               setSearchOpen((prev) => !prev);
               setTimeout(() => searchInputRef.current?.focus(), 20);
             }}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors duration-150 cursor-pointer ${
+            className={`inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md transition-colors duration-150 cursor-pointer ${
               searchOpen
                 ? "bg-rose-600 text-white"
                 : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
@@ -1224,7 +1670,7 @@ export function DocumentReader({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label={isFullscreen ? "Keluar layar penuh" : "Layar penuh"}
             title={isFullscreen ? "Keluar layar penuh (Esc)" : "Layar penuh"}
           >
@@ -1238,18 +1684,19 @@ export function DocumentReader({
           <button
             type="button"
             onClick={handleDownloadActiveFile}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
-            aria-label="Unduh berkas"
-            title="Unduh berkas"
+            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+            aria-label="Unduh dokumen"
+            title="Unduh dokumen"
           >
             <Download className="h-4 w-4" />
+            <span className="hidden sm:inline">Unduh</span>
           </button>
 
           {activeTab && (
             <button
               type="button"
               onClick={() => closeTab(activeTab.id)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
               aria-label="Tutup dokumen"
               title="Tutup dokumen"
             >
@@ -1259,35 +1706,68 @@ export function DocumentReader({
         </div>
       </header>
 
-      {/* Mobile compact pill switcher row when 2-4 files are open */}
-      {tabs.length >= 2 && (
+      {/* Mobile secondary bar: multi-tab pills & DOCX mode switcher */}
+      {(tabs.length >= 2 || activeTab?.docKind === "docx") && (
         <div
-          className={`flex md:hidden items-center gap-1.5 bg-zinc-900/90 border-b border-zinc-800 px-3 py-1.5 overflow-x-auto no-scrollbar shrink-0 transition-opacity duration-200 ${
+          className={`flex md:hidden items-center justify-between gap-2 bg-zinc-900/90 border-b border-zinc-800 px-3 py-1.5 overflow-x-auto no-scrollbar shrink-0 transition-opacity duration-200 ${
             uiVisible || searchOpen
               ? "opacity-100"
               : "opacity-0 pointer-events-none"
           }`}
         >
-          {tabs.map((tab) => {
-            const isActive = tab.id === activeTab?.id;
-            return (
+          {tabs.length >= 2 ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {tabs.map((tab) => {
+                const isActive = tab.id === activeTab?.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTabId(tab.id);
+                      setPageJumpEditing(false);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] shrink-0 max-w-[140px] cursor-pointer ${
+                      isActive
+                        ? "bg-rose-600 text-white font-medium"
+                        : "bg-zinc-800 text-zinc-300"
+                    }`}
+                  >
+                    <span className="truncate">{tab.file.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-[11px] text-zinc-400">Tampilan Dokumen</span>
+          )}
+
+          {activeTab?.docKind === "docx" && !activeTab.loading && !activeTab.error && (
+            <div className="inline-flex shrink-0 items-center rounded-md border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setActiveTabId(tab.id);
-                  setPageJumpEditing(false);
-                }}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] shrink-0 max-w-[140px] cursor-pointer ${
-                  isActive
-                    ? "bg-rose-600 text-white font-medium"
-                    : "bg-zinc-800 text-zinc-300"
+                onClick={() => updateTab(activeTab.id, { docxMode: "pages" })}
+                className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                  activeTab.docxMode === "pages"
+                    ? "bg-zinc-800 text-white"
+                    : "text-zinc-400"
                 }`}
               >
-                <span className="truncate">{tab.file.name}</span>
+                Halaman
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => updateTab(activeTab.id, { docxMode: "compact" })}
+                className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                  activeTab.docxMode === "compact"
+                    ? "bg-zinc-800 text-white"
+                    : "text-zinc-400"
+                }`}
+              >
+                Ringkas
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1325,7 +1805,7 @@ export function DocumentReader({
                 type="button"
                 disabled={totalSearchHits === 0}
                 onClick={() => handleJumpSearch(-1)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
                 aria-label="Hasil sebelumnya"
                 title="Sebelumnya"
               >
@@ -1335,7 +1815,7 @@ export function DocumentReader({
                 type="button"
                 disabled={totalSearchHits === 0}
                 onClick={() => handleJumpSearch(1)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
                 aria-label="Hasil berikutnya"
                 title="Berikutnya"
               >
@@ -1347,7 +1827,7 @@ export function DocumentReader({
                   setSearchOpen(false);
                   updateTab(activeTab.id, { searchQuery: "", activeMatchIdx: 0 });
                 }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
                 aria-label="Tutup pencarian"
                 title="Tutup (Esc)"
               >
@@ -1358,14 +1838,23 @@ export function DocumentReader({
         </div>
       )}
 
-      {/* Notice banner (e.g., >15 MB history skip) */}
-      {activeTab?.notice && (
-        <div className="bg-zinc-900 border-b border-zinc-800 px-3 py-1.5 text-[11px] text-zinc-300 flex items-center justify-between gap-2 shrink-0">
-          <span>{activeTab.notice}</span>
+      {/* Action feedback or notice banner */}
+      {(actionFeedback || activeTab?.notice) && (
+        <div
+          className={`border-b px-3 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0 ${
+            actionFeedback?.type === "error"
+              ? "bg-red-950/90 border-red-900 text-red-200"
+              : "bg-zinc-900 border-zinc-800 text-zinc-300"
+          }`}
+        >
+          <span>{actionFeedback?.text || activeTab?.notice}</span>
           <button
             type="button"
-            onClick={() => updateTab(activeTab.id, { notice: null })}
-            className="text-zinc-400 hover:text-white cursor-pointer"
+            onClick={() => {
+              setActionFeedback(null);
+              if (activeTab?.notice) updateTab(activeTab.id, { notice: null });
+            }}
+            className="text-current hover:text-white cursor-pointer"
             aria-label="Tutup pemberitahuan"
           >
             <X className="h-3.5 w-3.5" />
@@ -1381,7 +1870,11 @@ export function DocumentReader({
         onTouchEnd={handleTouchEnd}
         onPointerDown={handleContentPointerDown}
         onPointerUp={handleContentPointerUp}
-        className="flex-1 overflow-auto relative bg-zinc-950 touch-pan-x touch-pan-y"
+        className={`flex-1 overflow-auto relative touch-pan-x touch-pan-y ${
+          activeTab?.docKind === "docx" && activeTab.docxMode === "pages"
+            ? "bg-[#E5E7EB] dark:bg-[#18181B]"
+            : "bg-zinc-950"
+        }`}
       >
         <div ref={pinchTargetRef} className="min-h-full w-full flex flex-col">
           {activeTab?.loading && (
@@ -1422,7 +1915,7 @@ export function DocumentReader({
                   }
                   placeholder="Kata sandi dokumen"
                   autoFocus
-                  className="w-full h-9 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
+                  className="w-full h-10 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
                 />
 
                 {activeTab.passwordError && (
@@ -1433,7 +1926,7 @@ export function DocumentReader({
 
                 <button
                   type="submit"
-                  className="w-full h-9 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="w-full h-10 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors duration-150 cursor-pointer"
                 >
                   Buka Dokumen
                 </button>
@@ -1485,16 +1978,81 @@ export function DocumentReader({
               </div>
             )}
 
-          {/* DOCX Full-Width Clean Sheet */}
+          {/* DOCX: Mode Dokumen (Halaman A4 via docx-preview) */}
           {!activeTab?.loading &&
             !activeTab?.error &&
-            activeTab?.docKind === "docx" && (
+            activeTab?.docKind === "docx" &&
+            activeTab.docxMode === "pages" && (
+              <div className="w-full flex justify-center pb-24 overflow-x-auto">
+                <div
+                  ref={docxContainerRef}
+                  className="bacaberkas-docx-pages origin-top transition-transform duration-150"
+                  style={{
+                    zoom: docxFitScale * activeTab.zoomMultiplier,
+                  }}
+                />
+              </div>
+            )}
+
+          {/* DOCX: Mode Baca Ringkas (Isolated CSS + DOMPurify) */}
+          {!activeTab?.loading &&
+            !activeTab?.error &&
+            activeTab?.docKind === "docx" &&
+            activeTab.docxMode === "compact" && (
               <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
                 <div
-                  className="docx-content max-w-none break-words [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
+                  className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
                   style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
                   dangerouslySetInnerHTML={{ __html: activeTab.docxHtml }}
                 />
+              </div>
+            )}
+
+          {/* PPTX: 16:9 Slide Cards with explicit numbering */}
+          {!activeTab?.loading &&
+            !activeTab?.error &&
+            activeTab?.docKind === "pptx" && (
+              <div className="w-full max-w-4xl mx-auto flex flex-col gap-5 py-6 px-3 sm:px-6 pb-24">
+                {activeTab.pptxSlides.map((slide) => (
+                  <div
+                    key={slide.index}
+                    className="rounded-lg border border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 overflow-hidden shadow-md"
+                  >
+                    <div className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 px-4 py-2 flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      <span>Slide {slide.index}</span>
+                      <span className="tabular-nums">16:9</span>
+                    </div>
+                    <div
+                      className="aspect-video p-5 sm:p-8 flex flex-col justify-between gap-4 overflow-y-auto"
+                      style={{ fontSize: `${14 * activeTab.zoomMultiplier}px` }}
+                    >
+                      <div className="space-y-3">
+                        <h3 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                          {highlightTextParts(slide.title, activeTab.searchQuery)}
+                        </h3>
+                        {slide.paragraphs.length > 0 && (
+                          <ul className="space-y-1.5 text-zinc-700 dark:text-zinc-300 list-disc pl-5">
+                            {slide.paragraphs.map((p, pIdx) => (
+                              <li key={pIdx}>
+                                {highlightTextParts(p, activeTab.searchQuery)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                      {slide.imageUrl && (
+                        <div className="pt-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={slide.imageUrl}
+                            alt={`Gambar slide ${slide.index}`}
+                            className="max-h-48 w-auto rounded border border-zinc-200 dark:border-zinc-800 object-contain"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -1504,7 +2062,7 @@ export function DocumentReader({
             activeTab?.docKind === "markdown" && (
               <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
                 <div
-                  className="md-content max-w-none break-words [&_pre]:overflow-x-auto [&_table]:block [&_table]:overflow-x-auto"
+                  className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
                   style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
                 >
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -1514,14 +2072,41 @@ export function DocumentReader({
               </div>
             )}
 
+          {/* HTML Sanitized Clean Sheet */}
+          {!activeTab?.loading &&
+            !activeTab?.error &&
+            activeTab?.docKind === "html" && (
+              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg break-words overflow-x-hidden">
+                <div
+                  className="bacaberkas-doc-surface max-w-none [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto"
+                  style={{ fontSize: `${15 * activeTab.zoomMultiplier}px` }}
+                  dangerouslySetInnerHTML={{ __html: activeTab.sanitizedHtml }}
+                />
+              </div>
+            )}
+
+          {/* JSON Pretty-Printed Sheet */}
+          {!activeTab?.loading &&
+            !activeTab?.error &&
+            activeTab?.docKind === "json" && (
+              <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg">
+                <pre
+                  className="whitespace-pre-wrap break-words font-mono leading-relaxed"
+                  style={{ fontSize: `${13.5 * activeTab.zoomMultiplier}px` }}
+                >
+                  {highlightTextParts(activeTab.plainText, activeTab.searchQuery)}
+                </pre>
+              </div>
+            )}
+
           {/* Plain Text Full-Width Clean Sheet */}
           {!activeTab?.loading &&
             !activeTab?.error &&
             activeTab?.docKind === "text" && (
               <div className="w-full max-w-4xl mx-auto min-h-full px-4 py-6 sm:px-10 sm:py-10 pb-24 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 sm:my-4 sm:rounded-lg">
                 <pre
-                  className="whitespace-pre-wrap break-words font-mono leading-relaxed"
-                  style={{ fontSize: `${13.5 * activeTab.zoomMultiplier}px` }}
+                  className="whitespace-pre-wrap break-words font-sans leading-relaxed"
+                  style={{ fontSize: `${14.5 * activeTab.zoomMultiplier}px` }}
                 >
                   {highlightTextParts(activeTab.plainText, activeTab.searchQuery)}
                 </pre>
@@ -1600,7 +2185,7 @@ export function DocumentReader({
                         onClick={() =>
                           updateTab(activeTab.id, { activeSheetIdx: idx })
                         }
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+                        className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                           idx === activeTab.activeSheetIdx
                             ? "bg-rose-600 text-white"
                             : "bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700"
@@ -1620,6 +2205,7 @@ export function DocumentReader({
             activeTab?.docKind === "image" &&
             activeTab.imageUrl && (
               <div className="flex-1 flex items-center justify-center p-2 sm:p-6 pb-24">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={activeTab.imageUrl}
                   alt={activeTab.file.name}
@@ -1691,7 +2277,7 @@ export function DocumentReader({
                 ),
               })
             }
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Perkecil"
             title="Perkecil (-)"
           >
@@ -1702,7 +2288,7 @@ export function DocumentReader({
             type="button"
             onClick={() => updateTab(activeTab.id, { zoomMultiplier: 1 })}
             className="rounded-full px-2 py-0.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors duration-150 tabular-nums cursor-pointer whitespace-nowrap"
-            title="Ketuk untuk reset ke Fit Width (100%)"
+            title="Ketuk untuk reset ke Pas Lebar (100%)"
           >
             {Math.round(activeTab.zoomMultiplier * 100)}%
           </button>
@@ -1717,7 +2303,7 @@ export function DocumentReader({
                 ),
               })
             }
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
             aria-label="Perbesar"
             title="Perbesar (+)"
           >
@@ -1735,7 +2321,7 @@ export function DocumentReader({
                     rotation: (activeTab.rotation + 90) % 360,
                   })
                 }
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors duration-150 cursor-pointer"
                 aria-label="Putar 90 derajat"
                 title="Putar 90°"
               >

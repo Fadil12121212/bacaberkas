@@ -5,6 +5,7 @@ import { AlertCircle, Check, Copy, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 import {
   ENCRYPTED_PDF_MSG,
   getPdfJs,
@@ -118,16 +119,9 @@ export function PdfToMarkdown() {
 
   const handleDownloadMd = () => {
     if (!file || !markdown) return;
-    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.rel = "noopener noreferrer";
-    a.download = `${stripExtension(file.name)}.md`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(markdown, `${stripExtension(file.name)}.md`, {
+      extension: "md",
+    });
   };
 
   return (

@@ -180,3 +180,191 @@ mark.search-hit {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Isolated document typography (restores Tailwind Preflight resets) */
+.bacaberkas-doc-surface {
+  line-height: 1.7;
+  color: #18181b;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.dark .bacaberkas-doc-surface {
+  color: #f4f4f5;
+}
+
+.bacaberkas-doc-surface h1 {
+  font-size: 1.75em;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 1.25em;
+  margin-bottom: 0.6em;
+  letter-spacing: -0.02em;
+}
+
+.bacaberkas-doc-surface h2 {
+  font-size: 1.4em;
+  font-weight: 650;
+  line-height: 1.3;
+  margin-top: 1.2em;
+  margin-bottom: 0.5em;
+  letter-spacing: -0.015em;
+}
+
+.bacaberkas-doc-surface h3 {
+  font-size: 1.18em;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 1em;
+  margin-bottom: 0.45em;
+}
+
+.bacaberkas-doc-surface h4,
+.bacaberkas-doc-surface h5,
+.bacaberkas-doc-surface h6 {
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 0.9em;
+  margin-bottom: 0.4em;
+}
+
+.bacaberkas-doc-surface p {
+  margin-top: 0;
+  margin-bottom: 0.85em;
+  line-height: 1.7;
+}
+
+.bacaberkas-doc-surface ul {
+  list-style-type: disc;
+  padding-left: 1.65em;
+  margin: 0.75em 0;
+}
+
+.bacaberkas-doc-surface ol {
+  list-style-type: decimal;
+  padding-left: 1.65em;
+  margin: 0.75em 0;
+}
+
+.bacaberkas-doc-surface li {
+  margin: 0.3em 0;
+  line-height: 1.65;
+}
+
+.bacaberkas-doc-surface blockquote {
+  border-left: 3px solid #71717a;
+  padding: 0.25em 0 0.25em 1em;
+  margin: 1em 0;
+  color: #52525b;
+}
+
+.dark .bacaberkas-doc-surface blockquote {
+  color: #a1a1aa;
+}
+
+.bacaberkas-doc-surface pre {
+  background-color: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  padding: 0.875em 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 1em 0;
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.dark .bacaberkas-doc-surface pre {
+  background-color: #18181b;
+  border-color: #27272a;
+}
+
+.bacaberkas-doc-surface code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background-color: #f4f4f5;
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+}
+
+.dark .bacaberkas-doc-surface code {
+  background-color: #27272a;
+}
+
+.bacaberkas-doc-surface pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.bacaberkas-doc-surface table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 0.9em;
+}
+
+.bacaberkas-doc-surface th,
+.bacaberkas-doc-surface td {
+  border: 1px solid #d4d4d8;
+  padding: 0.55em 0.75em;
+  text-align: left;
+  vertical-align: top;
+}
+
+.dark .bacaberkas-doc-surface th,
+.dark .bacaberkas-doc-surface td {
+  border-color: #3f3f46;
+}
+
+.bacaberkas-doc-surface th {
+  background-color: #f4f4f5;
+  font-weight: 600;
+}
+
+.dark .bacaberkas-doc-surface th {
+  background-color: #27272a;
+}
+
+.bacaberkas-doc-surface img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.bacaberkas-doc-surface hr {
+  border: 0;
+  border-top: 2px dashed #d4d4d8;
+  margin: 1.75em 0;
+}
+
+.dark .bacaberkas-doc-surface hr {
+  border-top-color: #3f3f46;
+}
+
+/* docx-preview A4 Page Canvas Isolation */
+.bacaberkas-docx-pages .docx-wrapper {
+  background: transparent !important;
+  padding: 16px 8px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.bacaberkas-docx-pages .docx-wrapper > section.docx {
+  background: #ffffff !important;
+  color: #18181b !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  margin: 0 auto !important;
+  overflow-x: auto;
+}
+
+.bacaberkas-docx-pages .docx-wrapper > section.docx table {
+  border-collapse: collapse;
+}
+
+.bacaberkas-docx-pages .docx-wrapper > section.docx img {
+  max-width: 100%;
+  height: auto;
+}

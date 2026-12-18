@@ -5,21 +5,13 @@ import { AlertCircle, Check, Download, Loader2 } from "lucide-react";
 import { DropZone } from "./DropZone";
 import { FileIdentityCard } from "./FileIdentityCard";
 import { getFileExtension, stripExtension } from "@/lib/file-utils";
+import { downloadFile } from "@/lib/download";
 
 type SourceKind = "docx" | "spreadsheet" | "csv" | "json";
 type TargetFormat = "md" | "txt" | "csv" | "json" | "xlsx";
 
 function downloadTextBlob(content: string, mime: string, filename: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.rel = "noopener noreferrer";
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile(content, filename, { mimeType: mime });
 }
 
 export function OfficeConverter() {
@@ -159,7 +151,8 @@ export function OfficeConverter() {
           const outWb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(outWb, ws, "Data");
           const outName = `${base}.xlsx`;
-          XLSX.writeFile(outWb, outName);
+          const xlsxBuf = XLSX.write(outWb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+          downloadFile(xlsxBuf, outName, { extension: "xlsx" });
           setSuccessMsg(`${outName} berhasil dibuat.`);
         }
       } else if (sourceKind === "json") {
@@ -179,7 +172,8 @@ export function OfficeConverter() {
           const outWb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(outWb, ws, "Data");
           const outName = `${base}.xlsx`;
-          XLSX.writeFile(outWb, outName);
+          const xlsxBuf = XLSX.write(outWb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+          downloadFile(xlsxBuf, outName, { extension: "xlsx" });
           setSuccessMsg(`${outName} berhasil dibuat.`);
         }
       }
